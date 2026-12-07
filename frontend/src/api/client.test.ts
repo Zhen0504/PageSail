@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { apiFetch } from './client';
+
+class MemoryStorage {
+  private readonly values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
+}
+
+const installWindowShim = () => {
+  const storage = new MemoryStorage();
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: storage,
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    },
+  });
+  return storage;
+};
+
+test('apiFetch passes external AbortSignal to fetch and preserves AbortError', async () => {
+  installWindowShim();
+  let observedSignal: AbortSignal | null = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((_url, init) => {
+    observedSignal = init?.signal instanceof AbortSignal ? init.signal : null;
+    return new Promise<Response>((_resolve, reject) => {
+      const rejectAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+      if (observedSignal?.aborted) {
+        rejectAbort();
+        return;
+      }
+      observedSignal?.addEventListener('abort', rejectAbort, { once: true });
+    });
+  }) as typeof fetch;
+
+  try {
+    const controller = new AbortController();
+    const request = apiFetch('/api/test', { signal: controller.signal });
+    controller.abort();
+
+    await assert.rejects(
+      request,
+      (error) => error instanceof DOMException && error.name === 'AbortError',
+    );
+    assert.equal(observedSignal?.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('apiFetch sends device UUID and device secret headers', async () => {
+  const storage = installWindowShim();
+  storage.setItem('readverse_device_uuid', 'c3652aba-708e-5c0d-842e-4fa3f81aaea8');
+  storage.setItem('readverse_device_secret', 'a'.repeat(32));
+  let observedHeaders: Headers | null = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((_url, init) => {
+    observedHeaders = init?.headers instanceof Headers ? init.headers : new Headers(init?.headers);
+    return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  }) as typeof fetch;
+
+  try {
+    await apiFetch<{ ok: boolean }>('/api/test');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(observedHeaders?.get('X-Device-UUID'), 'c3652aba-708e-5c0d-842e-4fa3f81aaea8');
+  assert.equal(observedHeaders?.get('X-Device-Secret'), 'a'.repeat(32));
+});

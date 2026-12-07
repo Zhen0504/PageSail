@@ -1,0 +1,347 @@
+import { buildApiUrl } from '../api/client';
+import { getOrCreateDeviceSecret, getOrCreateDeviceUUID } from '../utils/device';
+
+const AUDIO_CACHE_META_KEY = 'readverse.offline.audio-cache.v1';
+const AUDIO_CACHE_DB_NAME = 'readverse.offline.audio-cache.blobs.v1';
+const AUDIO_CACHE_STORE_NAME = 'audio-blobs';
+
+export type AudioCacheKind = 'document' | 'mind_sync';
+
+export type AudioCacheRecord = {
+  kind: AudioCacheKind;
+  ownerId: string;
+  blobKey: string;
+  remoteUrl: string;
+  title: string;
+  mimeType: string;
+  byteSize: number;
+  cachedAt: string;
+  podcastId?: string | null;
+  theme?: string | null;
+  scriptText?: string | null;
+  transcript?: unknown;
+  durationSec?: number | null;
+  sourceDocIds?: string[] | null;
+};
+
+type CachedBlobRecord = {
+  blob: Blob;
+  mimeType: string;
+};
+
+type ResolveAudioSourceResult = {
+  playbackUrl: string;
+  source: 'local' | 'remote';
+  record: AudioCacheRecord | null;
+};
+
+const memoryBlobStore = new Map<string, CachedBlobRecord>();
+const objectUrlStore = new Map<string, string>();
+
+const getStorage = (): Storage | null => {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  return window.localStorage;
+};
+
+const canUseIndexedDb = (): boolean => typeof indexedDB !== 'undefined';
+
+const createBlobKey = (kind: AudioCacheKind, ownerId: string) => `audio_${kind}_${ownerId}`;
+
+const isBrowserOffline = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+const buildAudioProxyUrl = (remoteUrl: string): string => {
+  const params = new URLSearchParams({ url: remoteUrl });
+  return buildApiUrl(`/api/v1/documents/audio-proxy?${params.toString()}`);
+};
+
+const isAudioCacheRecord = (value: unknown): value is AudioCacheRecord => {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const candidate = value as Partial<AudioCacheRecord>;
+  return (
+    (candidate.kind === 'document' || candidate.kind === 'mind_sync') &&
+    typeof candidate.ownerId === 'string' &&
+    typeof candidate.blobKey === 'string' &&
+    typeof candidate.remoteUrl === 'string' &&
+    typeof candidate.title === 'string' &&
+    typeof candidate.mimeType === 'string' &&
+    typeof candidate.byteSize === 'number' &&
+    typeof candidate.cachedAt === 'string' &&
+    (candidate.sourceDocIds === undefined ||
+      candidate.sourceDocIds === null ||
+      (Array.isArray(candidate.sourceDocIds) &&
+        candidate.sourceDocIds.every((item) => typeof item === 'string')))
+  );
+};
+
+const readAudioCacheIndex = (): AudioCacheRecord[] => {
+  const storage = getStorage();
+  if (!storage) {
+    return [];
+  }
+
+  const raw = storage.getItem(AUDIO_CACHE_META_KEY);
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter(isAudioCacheRecord);
+  } catch {
+    return [];
+  }
+};
+
+const writeAudioCacheIndex = (records: AudioCacheRecord[]): void => {
+  const storage = getStorage();
+  if (!storage) {
+    return;
+  }
+  storage.setItem(AUDIO_CACHE_META_KEY, JSON.stringify(records));
+};
+
+const openAudioCacheDb = async (): Promise<IDBDatabase> =>
+  new Promise((resolve, reject) => {
+    const request = indexedDB.open(AUDIO_CACHE_DB_NAME, 1);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(AUDIO_CACHE_STORE_NAME)) {
+        db.createObjectStore(AUDIO_CACHE_STORE_NAME);
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('open audio cache indexedDB failed'));
+  });
+
+const putAudioBlobRecord = async (blobKey: string, record: CachedBlobRecord): Promise<void> => {
+  if (!canUseIndexedDb()) {
+    memoryBlobStore.set(blobKey, record);
+    return;
+  }
+
+  const db = await openAudioCacheDb();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(AUDIO_CACHE_STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(AUDIO_CACHE_STORE_NAME);
+    store.put(record, blobKey);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('write audio cache blob failed'));
+  });
+  db.close();
+};
+
+const deleteAudioBlobRecord = async (blobKey: string): Promise<void> => {
+  if (!canUseIndexedDb()) {
+    memoryBlobStore.delete(blobKey);
+    return;
+  }
+
+  const db = await openAudioCacheDb();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(AUDIO_CACHE_STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(AUDIO_CACHE_STORE_NAME);
+    store.delete(blobKey);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('delete audio cache blob failed'));
+  });
+  db.close();
+};
+
+const getAudioBlobRecord = async (blobKey: string): Promise<CachedBlobRecord | null> => {
+  if (!canUseIndexedDb()) {
+    return memoryBlobStore.get(blobKey) ?? null;
+  }
+
+  const db = await openAudioCacheDb();
+  const result = await new Promise<CachedBlobRecord | null>((resolve, reject) => {
+    const transaction = db.transaction(AUDIO_CACHE_STORE_NAME, 'readonly');
+    const store = transaction.objectStore(AUDIO_CACHE_STORE_NAME);
+    const request = store.get(blobKey);
+    request.onsuccess = () => resolve((request.result as CachedBlobRecord | undefined) ?? null);
+    request.onerror = () => reject(request.error ?? new Error('read audio cache blob failed'));
+  });
+  db.close();
+  return result;
+};
+
+const createObjectUrlForBlob = (blobKey: string, blob: Blob): string => {
+  const existing = objectUrlStore.get(blobKey);
+  if (existing) {
+    URL.revokeObjectURL(existing);
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  objectUrlStore.set(blobKey, objectUrl);
+  return objectUrl;
+};
+
+export const getCachedAudioRecord = async (
+  kind: AudioCacheKind,
+  ownerId: string,
+): Promise<AudioCacheRecord | null> => {
+  const index = readAudioCacheIndex();
+  return index.find((item) => item.kind === kind && item.ownerId === ownerId) ?? null;
+};
+
+export const listCachedAudioRecords = async (
+  kind?: AudioCacheKind,
+): Promise<AudioCacheRecord[]> => {
+  const index = readAudioCacheIndex();
+  const records = kind ? index.filter((item) => item.kind === kind) : index;
+  return [...records].sort((a, b) => Date.parse(b.cachedAt) - Date.parse(a.cachedAt));
+};
+
+export const isAudioCached = async (
+  kind: AudioCacheKind,
+  ownerId: string,
+): Promise<boolean> => Boolean(await getCachedAudioRecord(kind, ownerId));
+
+export const cacheAudioFile = async (params: {
+  kind: AudioCacheKind;
+  ownerId: string;
+  remoteUrl: string;
+  title: string;
+  podcastId?: string | null;
+  theme?: string | null;
+  scriptText?: string | null;
+  transcript?: unknown;
+  durationSec?: number | null;
+  sourceDocIds?: string[] | null;
+}): Promise<AudioCacheRecord> => {
+  const response = await fetch(buildAudioProxyUrl(params.remoteUrl), {
+    headers: {
+      'X-Device-UUID': getOrCreateDeviceUUID(),
+      'X-Device-Secret': getOrCreateDeviceSecret(),
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Audio download failed: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const mimeType = blob.type || response.headers.get('content-type') || 'audio/mpeg';
+  const blobKey = createBlobKey(params.kind, params.ownerId);
+  await putAudioBlobRecord(blobKey, { blob, mimeType });
+
+  const record: AudioCacheRecord = {
+    kind: params.kind,
+    ownerId: params.ownerId,
+    blobKey,
+    remoteUrl: params.remoteUrl,
+    title: params.title,
+    mimeType,
+    byteSize: blob.size,
+    cachedAt: new Date().toISOString(),
+    podcastId: params.podcastId ?? null,
+    theme: params.theme ?? null,
+    scriptText: params.scriptText ?? null,
+    transcript: params.transcript,
+    durationSec: params.durationSec ?? null,
+    sourceDocIds: params.sourceDocIds ?? null,
+  };
+
+  const index = readAudioCacheIndex();
+  const nextIndex = [record, ...index.filter((item) => !(item.kind === record.kind && item.ownerId === record.ownerId))]
+    .slice(0, 100);
+  writeAudioCacheIndex(nextIndex);
+  return record;
+};
+
+export const resolvePreferredAudioSource = async (
+  kind: AudioCacheKind,
+  ownerId: string,
+  remoteUrl: string | null | undefined,
+): Promise<ResolveAudioSourceResult> => {
+  const cached = await getCachedAudioRecord(kind, ownerId);
+  if (cached) {
+    const blobRecord = await getAudioBlobRecord(cached.blobKey);
+    if (blobRecord?.blob) {
+      return {
+        playbackUrl: createObjectUrlForBlob(cached.blobKey, blobRecord.blob),
+        source: 'local',
+        record: cached,
+      };
+    }
+    if (isBrowserOffline()) {
+      throw new Error('No cached audio blob available while offline');
+    }
+  }
+
+  if (remoteUrl) {
+    return {
+      playbackUrl: remoteUrl,
+      source: 'remote',
+      record: cached,
+    };
+  }
+
+  throw new Error('No cached audio or remote audio available');
+};
+
+export const removeCachedAudio = async (
+  kind: AudioCacheKind,
+  ownerId: string,
+): Promise<void> => {
+  const index = readAudioCacheIndex();
+  const record = index.find((item) => item.kind === kind && item.ownerId === ownerId) ?? null;
+  if (!record) {
+    return;
+  }
+
+  await deleteAudioBlobRecord(record.blobKey);
+  const objectUrl = objectUrlStore.get(record.blobKey);
+  if (objectUrl) {
+    URL.revokeObjectURL(objectUrl);
+    objectUrlStore.delete(record.blobKey);
+  }
+
+  writeAudioCacheIndex(
+    index.filter((item) => !(item.kind === kind && item.ownerId === ownerId)),
+  );
+};
+
+export const clearAllCachedAudio = async (): Promise<void> => {
+  const index = readAudioCacheIndex();
+  await Promise.all(index.map((item) => deleteAudioBlobRecord(item.blobKey)));
+
+  objectUrlStore.forEach((objectUrl) => {
+    URL.revokeObjectURL(objectUrl);
+  });
+  objectUrlStore.clear();
+
+  writeAudioCacheIndex([]);
+};
+
+export const updateCachedAudioMetadata = async (params: {
+  kind: AudioCacheKind;
+  ownerId: string;
+  sourceDocIds?: string[] | null;
+}): Promise<void> => {
+  const index = readAudioCacheIndex();
+  const current = index.find((item) => item.kind === params.kind && item.ownerId === params.ownerId);
+  if (!current) {
+    return;
+  }
+
+  const normalizedSourceDocIds = params.sourceDocIds?.filter(Boolean) ?? null;
+  const nextRecord: AudioCacheRecord = {
+    ...current,
+    sourceDocIds: normalizedSourceDocIds,
+  };
+
+  writeAudioCacheIndex(
+    [nextRecord, ...index.filter((item) => !(item.kind === params.kind && item.ownerId === params.ownerId))].slice(0, 100),
+  );
+};

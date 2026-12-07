@@ -1,0 +1,268 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import {
+  __resetReaderAnnotationsForTests,
+  addReaderAnnotation,
+  countReaderAnnotations,
+  isReaderAnnotationLimitReached,
+  listReaderAnnotationsByDoc,
+  removeReaderAnnotation,
+} from './readerAnnotations';
+
+const createLocalStorageMock = () => {
+  const store = new Map<string, string>();
+  return {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+  };
+};
+
+test.beforeEach(() => {
+  const localStorage = createLocalStorageMock();
+  (globalThis as { window?: unknown }).window = { localStorage };
+  __resetReaderAnnotationsForTests();
+});
+
+test.afterEach(() => {
+  __resetReaderAnnotationsForTests();
+});
+
+test('高亮批注按文档与段落保存并可读回', () => {
+  const created = addReaderAnnotation({
+    docId: 'doc-1',
+    paragraphId: 'rvp-stable1',
+    paragraphIndex: 3,
+    paragraphPreview: '量化是端侧部署的关键手段，可降低内存占用。',
+    kind: 'highlight',
+    selectedText: '量化是端侧部署的关键手段',
+  });
+  assert.ok(created);
+
+  const list = listReaderAnnotationsByDoc('doc-1');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].paragraphIndex, 3);
+  assert.equal(list[0].paragraphId, 'rvp-stable1');
+  assert.equal(list[0].paragraphPreview, '量化是端侧部署的关键手段，可降低内存占用。');
+  assert.equal(list[0].kind, 'highlight');
+  assert.equal(list[0].selectedText, '量化是端侧部署的关键手段');
+  assert.deepEqual(listReaderAnnotationsByDoc('doc-other'), []);
+});
+
+test('一句话笔记与 QA 摘录关联文章与段落', () => {
+  addReaderAnnotation({
+    docId: 'doc-1',
+    paragraphIndex: 2,
+    kind: 'note',
+    selectedText: '原文片段',
+    note: '这一段解释了回退路径',
+  });
+  addReaderAnnotation({
+    docId: 'doc-1',
+    paragraphIndex: 5,
+    kind: 'qa_excerpt',
+    question: '什么是弱打扰提示？',
+    note: '弱打扰提示通过低对比度波浪线减少认知负荷……',
+  });
+
+  const list = listReaderAnnotationsByDoc('doc-1');
+  assert.equal(list.length, 2);
+  assert.equal(list[0].kind, 'note');
+  assert.equal(list[0].note, '这一段解释了回退路径');
+  assert.equal(list[1].kind, 'qa_excerpt');
+  assert.equal(list[1].question, '什么是弱打扰提示？');
+  assert.equal(list[1].paragraphIndex, 5);
+});
+
+test('缺少必要内容的批注被拒绝', () => {
+  assert.equal(
+    addReaderAnnotation({ docId: 'doc-1', paragraphIndex: 0, kind: 'highlight' }),
+    null,
+  );
+  assert.equal(
+    addReaderAnnotation({ docId: 'doc-1', paragraphIndex: 0, kind: 'note', selectedText: 'x' }),
+    null,
+  );
+  assert.equal(
+    addReaderAnnotation({ docId: '', paragraphIndex: 0, kind: 'note', note: 'y' }),
+    null,
+  );
+  assert.equal(countReaderAnnotations(), 0);
+});
+
+test('删除批注后刷新读取不再存在', () => {
+  const created = addReaderAnnotation({
+    docId: 'doc-1',
+    paragraphIndex: 1,
+    kind: 'highlight',
+    selectedText: '片段',
+  });
+  assert.ok(created);
+  removeReaderAnnotation(created.id);
+  assert.deepEqual(listReaderAnnotationsByDoc('doc-1'), []);
+});
+
+test('列表按段落序排序且损坏数据被过滤', () => {
+  addReaderAnnotation({ docId: 'doc-1', paragraphIndex: 7, kind: 'note', note: 'b' });
+  addReaderAnnotation({ docId: 'doc-1', paragraphIndex: 2, kind: 'note', note: 'a' });
+
+  const list = listReaderAnnotationsByDoc('doc-1');
+  assert.deepEqual(
+    list.map((item) => item.paragraphIndex),
+    [2, 7],
+  );
+
+  const windowRef = (globalThis as { window?: { localStorage: Storage } }).window!;
+  // 写入损坏 JSON 后读取应回退为空，不抛错
+  const scopedKey = `readverse.offline.reader-annotations.v1:${windowRef.localStorage.getItem('readverse_device_uuid')}`;
+  windowRef.localStorage.setItem(scopedKey, '{broken');
+  assert.doesNotThrow(() => listReaderAnnotationsByDoc('doc-1'));
+});
+
+test('超长文本被钳制到上限', () => {
+  const created = addReaderAnnotation({
+    docId: 'doc-1',
+    paragraphIndex: 0,
+    kind: 'note',
+    note: '长'.repeat(1000),
+  });
+  assert.ok(created);
+  assert.equal(created.note.length, 600);
+});
+
+test('clampText 按码点截断，不在边界切断 emoji（WF-Q4）', () => {
+  // 599 个 BMP 字符 + 1 个 emoji（代理对，占 2 码元）→ 共 600 码点，应完整保留 emoji，不切出半个乱码。
+  const created = addReaderAnnotation({
+    docId: 'doc-emoji',
+    paragraphIndex: 0,
+    kind: 'note',
+    note: '字'.repeat(599) + '😀',
+  });
+  assert.ok(created);
+  assert.equal(Array.from(created.note).length, 600);
+  assert.ok(created.note.endsWith('😀'));
+});
+
+test('localStorage 写满时 addReaderAnnotation 返回 null 且不持久化（WD-Q1）', () => {
+  const store = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      // 仅对批注 key 模拟配额已满；device_uuid 等其它写入仍正常。
+      setItem: (key: string, value: string) => {
+        if (key.includes('reader-annotations')) {
+          throw new Error('QuotaExceededError');
+        }
+        store.set(key, value);
+      },
+      removeItem: (key: string) => store.delete(key),
+      clear: () => store.clear(),
+    },
+  };
+
+  const result = addReaderAnnotation({
+    docId: 'doc-quota',
+    paragraphIndex: 0,
+    kind: 'highlight',
+    selectedText: '存储写满时不应伪装保存成功',
+  });
+
+  assert.equal(result, null);
+  assert.deepEqual(listReaderAnnotationsByDoc('doc-quota'), []);
+});
+
+test('isReaderAnnotationLimitReached 未达上限时为 false（WD-Q4）', () => {
+  assert.equal(isReaderAnnotationLimitReached('doc-empty'), false);
+  addReaderAnnotation({
+    docId: 'doc-lim',
+    paragraphIndex: 0,
+    kind: 'highlight',
+    selectedText: '一条高亮',
+  });
+  assert.equal(isReaderAnnotationLimitReached('doc-lim'), false);
+});
+
+test('解析结果按 raw 缓存：raw 未变时不重复 JSON.parse（WE-Q3）', () => {
+  addReaderAnnotation({ docId: 'doc-cache', paragraphIndex: 0, kind: 'note', note: 'x' });
+  // addReaderAnnotation 内部 writeState 已用新 raw/state 预热缓存。
+  const originalParse = JSON.parse;
+  let parseCalls = 0;
+  JSON.parse = ((text: string) => {
+    parseCalls += 1;
+    return originalParse(text);
+  }) as typeof JSON.parse;
+  try {
+    listReaderAnnotationsByDoc('doc-cache');
+    countReaderAnnotations('doc-cache');
+    listReaderAnnotationsByDoc('doc-cache');
+  } finally {
+    JSON.parse = originalParse;
+  }
+  // 三次读，localStorage 内容未变 → 命中缓存，零解析。
+  assert.equal(parseCalls, 0);
+});
+
+test('外部写入（模拟另一标签页）使缓存失效，读到最新数据（WE-Q3 跨标签页安全）', () => {
+  addReaderAnnotation({ docId: 'doc-x', paragraphIndex: 0, kind: 'note', note: 'a' });
+  assert.equal(countReaderAnnotations('doc-x'), 1); // 预热缓存
+
+  const windowRef = (globalThis as { window?: { localStorage: Storage } }).window!;
+  const deviceUuid = windowRef.localStorage.getItem('readverse_device_uuid');
+  const scopedKey = `readverse.offline.reader-annotations.v1:${deviceUuid}`;
+  const isoNow = new Date().toISOString();
+  windowRef.localStorage.setItem(
+    scopedKey,
+    JSON.stringify({
+      deviceUuid,
+      annotations: [
+        { id: 'ext-1', docId: 'doc-x', paragraphIndex: 1, kind: 'note', note: 'b', selectedText: '', question: '', createdAt: isoNow },
+        { id: 'ext-2', docId: 'doc-x', paragraphIndex: 4, kind: 'note', note: 'c', selectedText: '', question: '', createdAt: isoNow },
+      ],
+    }),
+  );
+  // 缓存以 raw 为键 → 外部改写后自动失效，读到外部写入的 2 条而非旧缓存的 1 条。
+  assert.equal(countReaderAnnotations('doc-x'), 2);
+  assert.deepEqual(
+    listReaderAnnotationsByDoc('doc-x').map((item) => item.paragraphIndex),
+    [1, 4],
+  );
+});
+
+test('旧批注记录缺少稳定段落字段时仍兼容读取', () => {
+  const windowRef = (globalThis as { window?: { localStorage: Storage } }).window!;
+  const deviceUuid = windowRef.localStorage.getItem('readverse_device_uuid');
+  const scopedKey = `readverse.offline.reader-annotations.v1:${deviceUuid}`;
+  const isoNow = new Date().toISOString();
+  windowRef.localStorage.setItem(
+    scopedKey,
+    JSON.stringify({
+      deviceUuid,
+      annotations: [
+        {
+          id: 'legacy-1',
+          docId: 'doc-legacy',
+          paragraphIndex: 2,
+          kind: 'highlight',
+          selectedText: '旧批注片段',
+          note: '',
+          question: '',
+          createdAt: isoNow,
+        },
+      ],
+    }),
+  );
+
+  const list = listReaderAnnotationsByDoc('doc-legacy');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].paragraphId, null);
+  assert.equal(list[0].paragraphPreview, '');
+  assert.equal(list[0].paragraphIndex, 2);
+});

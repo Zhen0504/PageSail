@@ -1,0 +1,423 @@
+"""Quest 4.1 inline RAG retrieval API and Quest 9.3 vector sync APIs."""
+
+from dataclasses import dataclass
+import hashlib
+import json
+import time
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.deps import get_device_uuid
+from app.core.errors import internal_error
+from app.core.rate_limit import enforce_paid_rate_limit
+from app.schemas.rag import (
+    RagInlineHit,
+    RagInlineRequest,
+    RagInlineResponse,
+    RagRetrievalTrace,
+    VectorChunkItem,
+    VectorSyncDeltaRequest,
+    VectorSyncDeltaResponse,
+    VectorSyncPullResponse,
+    VectorSyncStatusResponse,
+)
+from app.services.rerank_service import rerank_texts
+from app.services.vectorizer_service import embed_texts
+from app.utils.chroma_client import get_or_create_collection
+from app.core.config import settings
+
+router = APIRouter(prefix="/api/v1/rag", tags=["RAG"])
+
+_VECTOR_SYNC_VERSION_DIGEST_CHARS = 24
+
+
+@dataclass
+class RagCandidate:
+    doc_id: str
+    chunk_id: str
+    content: str
+    embedding_score: float
+    section_title: str | None
+    content_type: str | None
+    rerank_score: float | None = None
+
+
+def _normalize_vector_metadata(metadata: object) -> dict:
+    if not isinstance(metadata, dict):
+        return {}
+    return {str(key): value for key, value in metadata.items()}
+
+
+def _build_vector_sync_version(
+    *,
+    collection_name: str,
+    ids: list[object],
+    documents: list[object],
+    metadatas: list[object],
+) -> str:
+    rows = []
+    for idx, vector_id in enumerate(ids):
+        rows.append(
+            (
+                str(vector_id),
+                str(documents[idx] if idx < len(documents) else ""),
+                _normalize_vector_metadata(metadatas[idx] if idx < len(metadatas) else {}),
+            )
+        )
+
+    digest = hashlib.sha256()
+    for vector_id, document, metadata in sorted(rows, key=lambda item: item[0]):
+        metadata_json = json.dumps(metadata, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        digest.update(vector_id.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(document.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(metadata_json.encode("utf-8"))
+        digest.update(b"\n")
+    version_hash = digest.hexdigest()[:_VECTOR_SYNC_VERSION_DIGEST_CHARS]
+    return f"{collection_name}:{len(rows)}:{version_hash}"
+
+
+def _fetch_device_vector_snapshot(collection, device_uuid: str) -> tuple[list, list, list]:
+    result = collection.get(where={"device_uuid": device_uuid}, include=["documents", "metadatas"])
+    ids = list(result.get("ids") or [])
+    documents = list(result.get("documents") or [])
+    metadatas = list(result.get("metadatas") or [])
+    return ids, documents, metadatas
+
+
+def _build_vector_sync_status_from_snapshot(
+    device_uuid: str,
+    ids: list,
+    documents: list,
+    metadatas: list,
+) -> VectorSyncStatusResponse:
+    device_vector_count = len(ids)
+    server_version = _build_vector_sync_version(
+        collection_name=settings.chroma_collection_name,
+        ids=ids,
+        documents=documents,
+        metadatas=metadatas,
+    )
+    return VectorSyncStatusResponse(
+        device_uuid=device_uuid,
+        server_version=server_version,
+        total_vectors=device_vector_count,
+        collection_name=settings.chroma_collection_name,
+    )
+
+
+def _build_vector_sync_status(device_uuid: str) -> VectorSyncStatusResponse:
+    collection = get_or_create_collection()
+    ids, documents, metadatas = _fetch_device_vector_snapshot(collection, device_uuid)
+    return _build_vector_sync_status_from_snapshot(device_uuid, ids, documents, metadatas)
+
+
+def _build_trace(
+    *,
+    started_at: float,
+    requested_top_k: int,
+    candidate_count: int,
+    returned_count: int,
+    rerank_applied: bool,
+    rerank_error: str | None,
+    degraded_note: str | None = None,
+) -> RagRetrievalTrace:
+    return RagRetrievalTrace(
+        embedding_provider=settings.embedding_provider,
+        embedding_model=settings.qwen_embedding_model,
+        collection_name=settings.chroma_collection_name,
+        requested_top_k=requested_top_k,
+        candidate_count=candidate_count,
+        returned_count=returned_count,
+        rerank_enabled=settings.rag_rerank_enabled,
+        rerank_applied=rerank_applied,
+        rerank_model=settings.qwen_rerank_model if settings.rag_rerank_enabled else None,
+        rerank_error=rerank_error,
+        degraded_note=degraded_note,
+        latency_ms=max(0, round((time.perf_counter() - started_at) * 1000)),
+    )
+
+
+def _candidate_to_hit(candidate: RagCandidate) -> RagInlineHit:
+    return RagInlineHit(
+        doc_id=candidate.doc_id,
+        chunk_id=candidate.chunk_id,
+        content=candidate.content,
+        score=candidate.rerank_score if candidate.rerank_score is not None else candidate.embedding_score,
+        embedding_score=candidate.embedding_score,
+        rerank_score=candidate.rerank_score,
+        section_title=candidate.section_title,
+        content_type=candidate.content_type,
+    )
+
+
+def _metadata_text(metadata: dict, key: str) -> str | None:
+    value = metadata.get(key)
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _select_eligible_candidates(
+    ranked: list[RagCandidate], min_score: float
+) -> tuple[list[RagCandidate], str | None]:
+    """P2-1：最低分兜底——仅保留 embedding_score >= min_score 的候选；全低于阈值则返回空 + degraded_note，避免库内无相关时强行回 topK 造成假关联。"""
+    eligible = [candidate for candidate in ranked if candidate.embedding_score >= min_score]
+    note = None if eligible else f"no_candidate_above_min_score({min_score:.2f})"
+    return eligible, note
+
+
+@router.post("/inline", response_model=RagInlineResponse, dependencies=[Depends(enforce_paid_rate_limit)])
+async def inline_rag_retrieve(
+    payload: RagInlineRequest,
+    device_uuid: str = Depends(get_device_uuid),
+) -> RagInlineResponse:
+    """Retrieve top-k related chunks for current reading text within device sandbox."""
+    started_at = time.perf_counter()
+    try:
+        query = payload.current_text.strip()
+        if not query:
+            return RagInlineResponse(
+                hits=[],
+                trace=_build_trace(
+                    started_at=started_at,
+                    requested_top_k=payload.top_k,
+                    candidate_count=0,
+                    returned_count=0,
+                    rerank_applied=False,
+                    rerank_error=None,
+                ),
+            )
+
+        query_embedding = embed_texts([query])[0]
+        requested_top_k = payload.top_k
+        # Pull extra candidates so we can safely filter out current reading doc.
+        query_top_k = min(max(requested_top_k * 6, requested_top_k + 8), 30)
+        collection = get_or_create_collection()
+        result = collection.query(
+            query_embeddings=[query_embedding],
+            n_results=query_top_k,
+            where={"device_uuid": device_uuid},
+            include=["documents", "metadatas", "distances"],
+        )
+
+        ids_nested = result.get("ids") or [[]]
+        docs_nested = result.get("documents") or [[]]
+        metas_nested = result.get("metadatas") or [[]]
+        distances_nested = result.get("distances") or [[]]
+
+        ids = ids_nested[0] if ids_nested else []
+        docs = docs_nested[0] if docs_nested else []
+        metas = metas_nested[0] if metas_nested else []
+        distances = distances_nested[0] if distances_nested else []
+
+        candidates: list[RagCandidate] = []
+        exclude_doc_id = (payload.exclude_doc_id or "").strip()
+        seen_chunk_ids: set[str] = set()
+        for idx, chunk_id in enumerate(ids):
+            metadata = metas[idx] if idx < len(metas) and isinstance(metas[idx], dict) else {}
+            doc_id = str(metadata.get("doc_id", ""))
+            if exclude_doc_id and doc_id == exclude_doc_id:
+                continue
+            normalized_chunk_id = str(chunk_id)
+            if normalized_chunk_id in seen_chunk_ids:
+                continue
+            seen_chunk_ids.add(normalized_chunk_id)
+            distance = float(distances[idx]) if idx < len(distances) and distances[idx] is not None else 0.0
+            score = max(0.0, 1.0 - distance)
+            candidates.append(
+                RagCandidate(
+                    doc_id=doc_id,
+                    chunk_id=normalized_chunk_id,
+                    content=str(docs[idx] if idx < len(docs) else ""),
+                    embedding_score=score,
+                    section_title=str(metadata.get("section_title", "")) or None,
+                    content_type=str(metadata.get("content_type", "")) or None,
+                )
+            )
+
+        rerank_applied = False
+        rerank_error = None
+        ranked_candidates = candidates
+        if settings.rag_rerank_enabled and len(candidates) > 1:
+            try:
+                rerank_top_n = min(max(settings.rag_rerank_top_n, requested_top_k), len(candidates))
+                rerank_results = rerank_texts(
+                    query=query,
+                    documents=[candidate.content[:1600] for candidate in candidates],
+                    top_n=rerank_top_n,
+                )
+                reranked: list[RagCandidate] = []
+                used_indices: set[int] = set()
+                for item in rerank_results:
+                    if item.index < 0 or item.index >= len(candidates):
+                        continue
+                    candidate = candidates[item.index]
+                    candidate.rerank_score = item.score
+                    reranked.append(candidate)
+                    used_indices.add(item.index)
+                reranked.extend(
+                    candidate for idx, candidate in enumerate(candidates) if idx not in used_indices
+                )
+                ranked_candidates = reranked
+                rerank_applied = bool(rerank_results)
+            except Exception as exc:
+                rerank_error = str(exc)
+
+        eligible_candidates, degraded_note = _select_eligible_candidates(
+            ranked_candidates, settings.rag_min_embedding_score
+        )
+
+        selected: list[RagCandidate] = []
+        per_doc_count: dict[str, int] = {}
+        for candidate in eligible_candidates:
+            if per_doc_count.get(candidate.doc_id, 0) >= 2 and len(eligible_candidates) > requested_top_k:
+                continue
+            selected.append(candidate)
+            per_doc_count[candidate.doc_id] = per_doc_count.get(candidate.doc_id, 0) + 1
+            if len(selected) >= requested_top_k:
+                break
+        if len(selected) < requested_top_k:
+            selected_ids = {candidate.chunk_id for candidate in selected}
+            for candidate in eligible_candidates:
+                if candidate.chunk_id in selected_ids:
+                    continue
+                selected.append(candidate)
+                if len(selected) >= requested_top_k:
+                    break
+
+        hits = [_candidate_to_hit(candidate) for candidate in selected[:requested_top_k]]
+        return RagInlineResponse(
+            hits=hits,
+            trace=_build_trace(
+                started_at=started_at,
+                requested_top_k=requested_top_k,
+                candidate_count=len(candidates),
+                returned_count=len(hits),
+                rerank_applied=rerank_applied,
+                rerank_error=rerank_error,
+                degraded_note=degraded_note,
+            ),
+        )
+    except Exception as exc:
+        raise internal_error(exc, label="Inline RAG failed") from exc
+
+
+@router.get("/vector-sync/status", response_model=VectorSyncStatusResponse)
+async def vector_sync_status(
+    device_uuid: str = Depends(get_device_uuid),
+) -> VectorSyncStatusResponse:
+    """Return current server-side vector status for this device sandbox."""
+    try:
+        return _build_vector_sync_status(device_uuid)
+    except Exception as exc:
+        raise internal_error(exc, label="Vector sync status failed") from exc
+
+
+@router.post("/vector-sync/pull", response_model=VectorSyncPullResponse)
+async def vector_sync_pull(
+    device_uuid: str = Depends(get_device_uuid),
+) -> VectorSyncPullResponse:
+    """Return latest vector sync snapshot; used by client as pull-based sync skeleton."""
+    try:
+        status = _build_vector_sync_status(device_uuid)
+        return VectorSyncPullResponse(
+            synced=True,
+            device_uuid=status.device_uuid,
+            server_version=status.server_version,
+            total_vectors=status.total_vectors,
+            collection_name=status.collection_name,
+        )
+    except Exception as exc:
+        raise internal_error(exc, label="Vector sync pull failed") from exc
+
+
+@router.post("/vector-sync/pull-delta", response_model=VectorSyncDeltaResponse)
+async def vector_sync_pull_delta(
+    payload: VectorSyncDeltaRequest,
+    device_uuid: str = Depends(get_device_uuid),
+) -> VectorSyncDeltaResponse:
+    """Return vector chunk payload for client-side local store sync.
+
+    Current skeleton strategy:
+    - If client version matches server version, return empty delta.
+    - Otherwise return a bounded full snapshot for this device.
+    """
+    try:
+        collection = get_or_create_collection()
+        ids, docs, metas = _fetch_device_vector_snapshot(collection, device_uuid)
+        status = _build_vector_sync_status_from_snapshot(device_uuid, ids, docs, metas)
+        target_doc_ids = {doc_id.strip() for doc_id in payload.doc_ids if doc_id.strip()}
+        if (
+            not target_doc_ids
+            and not payload.cursor
+            and payload.last_version
+            and payload.last_version == status.server_version
+        ):
+            return VectorSyncDeltaResponse(
+                synced=True,
+                device_uuid=status.device_uuid,
+                server_version=status.server_version,
+                total_vectors=status.total_vectors,
+                collection_name=status.collection_name,
+                is_full_sync=False,
+                next_cursor=None,
+                returned_count=0,
+                has_more=False,
+                chunks=[],
+            )
+
+        chunk_rows: list[tuple[int, VectorChunkItem]] = []
+        for idx, chunk_id in enumerate(ids):
+            metadata = metas[idx] if idx < len(metas) and isinstance(metas[idx], dict) else {}
+            doc_id = str(metadata.get("doc_id", ""))
+            if target_doc_ids and doc_id not in target_doc_ids:
+                continue
+            chunk_index = int(metadata.get("chunk_index", idx))
+            chunk_rows.append(
+                (
+                    chunk_index,
+                    VectorChunkItem(
+                        chunk_id=str(chunk_id),
+                        doc_id=doc_id,
+                        content=str(docs[idx] if idx < len(docs) else ""),
+                        chunk_index=chunk_index,
+                        source_url=_metadata_text(metadata, "source_url"),
+                        section_title=_metadata_text(metadata, "section_title"),
+                        content_type=_metadata_text(metadata, "content_type"),
+                        parse_status=_metadata_text(metadata, "parse_status"),
+                        quality_status=_metadata_text(metadata, "quality_status"),
+                        quality_reason_code=_metadata_text(metadata, "quality_reason_code"),
+                        rag_status=_metadata_text(metadata, "rag_status"),
+                    ),
+                )
+            )
+
+        chunk_rows.sort(key=lambda item: (item[1].doc_id, item[0], item[1].chunk_id))
+        try:
+            offset = int(payload.cursor or "0")
+        except ValueError:
+            offset = -1
+        if offset < 0:
+            raise ValueError("Invalid vector sync cursor")
+        page_rows = chunk_rows[offset : offset + payload.limit]
+        chunks = [row[1] for row in page_rows]
+        next_offset = offset + len(chunks)
+        has_more = next_offset < len(chunk_rows)
+
+        return VectorSyncDeltaResponse(
+            synced=True,
+            device_uuid=status.device_uuid,
+            server_version=status.server_version,
+            total_vectors=status.total_vectors,
+            collection_name=status.collection_name,
+            is_full_sync=not bool(target_doc_ids),
+            next_cursor=str(next_offset) if has_more else None,
+            returned_count=len(chunks),
+            has_more=has_more,
+            chunks=chunks,
+        )
+    except Exception as exc:
+        raise internal_error(exc, label="Vector sync pull-delta failed") from exc

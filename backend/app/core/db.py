@@ -1,0 +1,49 @@
+"""Supabase client helpers."""
+
+from functools import lru_cache
+import logging
+
+import httpx
+from supabase import Client, ClientOptions, create_client
+
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def get_supabase_client() -> Client:
+    """Create and cache a Supabase client singleton."""
+    http_client = httpx.Client(
+        timeout=120.0,
+        trust_env=settings.ai_trust_env_proxy,
+    )
+    options = ClientOptions(httpx_client=http_client)
+    return create_client(
+        settings.supabase_url,
+        settings.supabase_service_key,
+        options=options,
+    )
+
+
+def check_db_connection() -> bool:
+    """Validate DB connectivity through Supabase PostgREST."""
+    try:
+        client = get_supabase_client()
+        # Probe a non-existing table under public schema.
+        # A 42P01-style response still proves credentials/network are valid.
+        client.table("_healthcheck_probe_table_").select("*").limit(1).execute()
+        return True
+    except Exception as exc:  # pragma: no cover - defensive health check
+        error_text = str(exc).lower()
+        # PGRST205 / 42P01 means the table does not exist, which still proves
+        # Supabase endpoint, auth, and PostgREST are reachable.
+        if (
+            "does not exist" in error_text
+            or "42p01" in error_text
+            or "pgrst205" in error_text
+            or "schema cache" in error_text
+        ):
+            return True
+        logger.exception("Failed to connect Supabase: %s", exc)
+        return False

@@ -1,0 +1,136 @@
+{
+  "corpusLabel": "真实有机语料（公开网页正常导入）",
+  "notes": [
+    "语料均通过 /api/v1/documents/import-link 导入并写入 documents + Chroma。",
+    "不包含 local://rag_test_docs、rag_eval seed 或脚本内联构造正文。",
+    "问题为导入后独立抽检问题；primary gold 绑定真实 documents.title，再由前端评测解析为 doc_id。"
+  ],
+  "cases": [
+    {
+      "id": "organic-python-tutorial",
+      "query": "Python 教程中如何从解释器或脚本开始运行程序？",
+      "expectedTitle": "Python 教程 — Python 3.14.5 文档",
+      "relatedTitles": [],
+      "rationale": "用自然问题询问 Python 官方教程的入门运行方式。"
+    },
+    {
+      "id": "organic-mdn-javascript",
+      "query": "MDN 如何解释 JavaScript 在网页开发中的作用？",
+      "expectedTitle": "JavaScript | MDN",
+      "relatedTitles": [],
+      "rationale": "以中文自然问法覆盖 MDN JavaScript 总览。"
+    },
+    {
+      "id": "organic-mdn-fetch",
+      "query": "Fetch API 用来发起网络请求时主要解决什么问题？",
+      "expectedTitle": "Fetch API - Web API | MDN",
+      "relatedTitles": [],
+      "rationale": "覆盖 Fetch API 的请求/响应语义。"
+    },
+    {
+      "id": "organic-react-learn",
+      "query": "React 学习文档如何描述组件和 JSX 的关系？",
+      "expectedTitle": "Quick Start – React",
+      "relatedTitles": [],
+      "rationale": "询问 React Learn 总览中的组件与 JSX。"
+    },
+    {
+      "id": "organic-react-state",
+      "query": "React 为什么把 state 称为组件的记忆？",
+      "expectedTitle": "State: A Component's Memory – React",
+      "relatedTitles": [],
+      "rationale": "覆盖 React state 页面标题概念。"
+    },
+    {
+      "id": "organic-typescript-types",
+      "query": "TypeScript 手册如何解释常见基础类型和类型注解？",
+      "expectedTitle": "TypeScript: Documentation - Everyday Types",
+      "relatedTitles": [],
+      "rationale": "覆盖 TypeScript everyday types 的基础类型。"
+    },
+    {
+      "id": "organic-fastapi-first-steps",
+      "query": "FastAPI 第一个示例如何声明路径操作并返回数据？",
+      "expectedTitle": "First Steps - FastAPI",
+      "relatedTitles": [],
+      "rationale": "询问 FastAPI first steps 的最小示例。"
+    },
+    {
+      "id": "organic-nodejs-intro",
+      "query": "Node.js 介绍中怎样说明它运行 JavaScript 的方式？",
+      "expectedTitle": "Introduction to Node.js | Node.js Learn",
+      "relatedTitles": [],
+      "rationale": "覆盖 Node.js 入门介绍。"
+    },
+    {
+      "id": "organic-git-branching",
+      "query": "Pro Git 中分支为什么只是指向提交的轻量指针？",
+      "expectedTitle": "Git - Branches in a Nutshell",
+      "relatedTitles": [],
+      "rationale": "覆盖 Git 分支内部模型。"
+    },
+    {
+      "id": "organic-docker-started",
+      "query": "Docker 入门文档如何解释容器和镜像的作用？",
+      "expectedTitle": "Get started | Docker Docs",
+      "relatedTitles": [],
+      "rationale": "覆盖 Docker get started 的核心对象。"
+    },
+    {
+      "id": "organic-postgresql-intro",
+      "query": "PostgreSQL 文档如何说明它作为对象关系数据库的特点？",
+      "expectedTitle": "PostgreSQL: Documentation: 18: 1. What Is PostgreSQL?",
+      "relatedTitles": [],
+      "rationale": "覆盖 PostgreSQL what is 页面。"
+    },
+    {
+      "id": "organic-sqlite-about",
+      "query": "SQLite 官方介绍为什么说它是自包含、无服务器的数据库引擎？",
+      "expectedTitle": "About SQLite",
+      "relatedTitles": [],
+      "rationale": "覆盖 SQLite about 页的核心特性。"
+    },
+    {
+      "id": "organic-kubernetes-overview",
+      "query": "Kubernetes 概览如何描述容器编排和自动化部署？",
+      "expectedTitle": "Overview | Kubernetes",
+      "relatedTitles": [],
+      "rationale": "覆盖 Kubernetes 概览中的平台定位。"
+    },
+    {
+      "id": "organic-arxiv-transformer",
+      "query": "Transformer 论文为什么强调只依赖注意力机制而不是循环或卷积？",
+      "expectedTitle": "[1706.03762] Attention Is All You Need",
+      "relatedTitles": [],
+      "rationale": "覆盖 Attention Is All You Need 摘要。"
+    },
+    {
+      "id": "organic-tailwind-vite",
+      "query": "Tailwind 使用 Vite 安装时需要配置哪些插件或 CSS 导入？",
+      "expectedTitle": "Installing Tailwind CSS with Vite - Tailwind CSS",
+      "relatedTitles": [],
+      "rationale": "覆盖 Tailwind Vite 安装步骤。"
+    },
+    {
+      "id": "organic-pydantic-models",
+      "query": "Pydantic 文档如何说明模型用于校验和管理结构化数据？",
+      "expectedTitle": "Models | Pydantic Docs",
+      "relatedTitles": [],
+      "rationale": "覆盖 Pydantic models 概念页。"
+    },
+    {
+      "id": "organic-django-overview",
+      "query": "Django 概览怎样描述它对快速 Web 开发的帮助？",
+      "expectedTitle": "Django at a glance | Django documentation | Django",
+      "relatedTitles": [],
+      "rationale": "覆盖 Django overview 的框架定位。"
+    },
+    {
+      "id": "organic-rust-book",
+      "query": "Rust 官方书如何介绍所有权和安全性这些语言目标？",
+      "expectedTitle": "The Rust Programming Language - The Rust Programming Language",
+      "relatedTitles": [],
+      "rationale": "覆盖 The Rust Programming Language 首页。"
+    }
+  ]
+}

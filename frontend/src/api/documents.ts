@@ -1,0 +1,121 @@
+import { apiFetch } from './client';
+import type {
+  DocumentItem,
+  DocumentParseTaskItem,
+  ImportLinkDocumentPayload,
+  ImportLinkDocumentResponse,
+  UploadDocumentResponse,
+} from '../types/document';
+
+export type CreateDocumentPayload = {
+  title: string;
+  raw_content: string;
+};
+
+export type CreateDocumentResponse = {
+  doc_id: string;
+};
+
+export type DeleteDocumentResponse = {
+  doc_id: string;
+  deleted: boolean;
+  deleted_vector_count: number;
+};
+
+export type FetchDocumentsOptions = {
+  limit?: number;
+  offset?: number;
+};
+
+const DOCUMENTS_PAGE_SIZE = 100;
+
+export const createDocument = (payload: CreateDocumentPayload) =>
+  apiFetch<CreateDocumentResponse>('/api/v1/documents/', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+const fetchDocumentPage = (options?: FetchDocumentsOptions) => {
+  const params = new URLSearchParams();
+  if (typeof options?.limit === 'number') {
+    params.set('limit', String(options.limit));
+  }
+  if (typeof options?.offset === 'number') {
+    params.set('offset', String(options.offset));
+  }
+  const query = params.toString();
+  return apiFetch<DocumentItem[]>(`/api/v1/documents/${query ? `?${query}` : ''}`);
+};
+
+export const fetchDocuments = async (options?: FetchDocumentsOptions) => {
+  if (options) {
+    return fetchDocumentPage(options);
+  }
+
+  const documents: DocumentItem[] = [];
+  let offset = 0;
+  while (true) {
+    const page = await fetchDocumentPage({ limit: DOCUMENTS_PAGE_SIZE, offset });
+    documents.push(...page);
+    if (page.length < DOCUMENTS_PAGE_SIZE) {
+      break;
+    }
+    offset += page.length;
+  }
+  return documents;
+};
+
+export const fetchDocumentDetail = (docId: string) =>
+  apiFetch<DocumentItem>(`/api/v1/documents/${docId}`);
+
+export const deleteDocument = (docId: string) =>
+  apiFetch<DeleteDocumentResponse>(`/api/v1/documents/${docId}`, {
+    method: 'DELETE',
+  });
+
+export type UpdateDocumentTitleResponse = {
+  doc_id: string;
+  title: string;
+  vector_followup: 'title_synced' | 'revectorized' | 'skipped_unchanged' | 'skipped_link' | 'skipped_not_ready' | 'failed';
+  vector_chunk_count?: number | null;
+  vector_error_message?: string | null;
+};
+
+export const updateDocumentTitle = (docId: string, title: string) =>
+  apiFetch<UpdateDocumentTitleResponse>(`/api/v1/documents/${docId}/title`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  });
+
+export const uploadDocument = async (file: File): Promise<UploadDocumentResponse> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return apiFetch<UploadDocumentResponse>('/api/v1/documents/upload', {
+    method: 'POST',
+    body: formData,
+  });
+};
+
+export const fetchDocumentParseTask = (taskId: string) =>
+  apiFetch<DocumentParseTaskItem>(`/api/v1/documents/tasks/${taskId}`);
+
+export const importLinkDocument = (payload: ImportLinkDocumentPayload) =>
+  apiFetch<ImportLinkDocumentResponse>('/api/v1/documents/import-link', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const uploadVoiceNote = async (payload: {
+  file: File;
+  durationSec: number;
+  note?: string;
+}): Promise<CreateDocumentResponse> => {
+  const formData = new FormData();
+  formData.append('file', payload.file);
+  formData.append('duration_sec', String(payload.durationSec));
+  formData.append('note', payload.note?.trim() ?? '');
+  return apiFetch<CreateDocumentResponse>('/api/v1/documents/voice-notes/upload', {
+    method: 'POST',
+    body: formData,
+  });
+};

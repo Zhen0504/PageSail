@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "description": "Small reusable RAG evaluation set for ReadVerse. Cases can be evaluated by doc_id when stable seeded data exists, or by evidence keywords when document ids vary across devices.",
+  "default_top_k": 3,
+  "cases": [
+    {
+      "id": "text-qwen-provider",
+      "source_type": "text",
+      "difficulty": "easy",
+      "query": "ReadVerse 当前默认使用哪个国产大模型主链路？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-qwen-provider"],
+      "evidence_keywords": ["Qwen", "通义千问", "阿里"],
+      "notes": "Covers provider migration and core project docs."
+    },
+    {
+      "id": "markdown-section-metadata",
+      "source_type": "markdown",
+      "difficulty": "medium",
+      "query": "RAG 分块为什么要保留章节标题和内容类型？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-markdown-metadata"],
+      "evidence_keywords": ["section_title", "content_type", "Markdown", "分块"],
+      "notes": "Covers fine-grained Markdown chunk metadata."
+    },
+    {
+      "id": "voice-note-asr-summary",
+      "source_type": "voice_note",
+      "difficulty": "easy",
+      "query": "语音速记在 Reader 中会展示哪些内容？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-voice-note"],
+      "evidence_keywords": ["原音频", "AI 总结", "ASR", "转写"],
+      "notes": "Covers voice note display and ASR summary."
+    },
+    {
+      "id": "file-markdown-vectorization",
+      "source_type": "file",
+      "difficulty": "medium",
+      "query": "Markdown 上传后会不会进入向量化？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-markdown-vectorization"],
+      "evidence_keywords": ["Markdown", "向量化", "chunk_and_store", "文件上传"],
+      "notes": "Covers non-web document vectorization."
+    },
+    {
+      "id": "web-ready-source-card",
+      "source_type": "web_ready",
+      "difficulty": "easy",
+      "query": "网页导入文章如何回到原文核验？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-web-source-card"],
+      "evidence_keywords": ["原文来源", "source_url", "Reader", "核验"],
+      "notes": "Covers Reader source card for web imports."
+    },
+    {
+      "id": "web-degraded-quality-gate",
+      "source_type": "web_degraded",
+      "difficulty": "medium",
+      "query": "哪些网页质量问题会被标记为 degraded？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-web-degraded"],
+      "evidence_keywords": ["degraded", "验证码", "登录页", "正文过短", "反爬"],
+      "notes": "Covers web import quality gate."
+    },
+    {
+      "id": "resource-local-remove-boundary",
+      "source_type": "resource",
+      "difficulty": "medium",
+      "query": "从本机移除文章会删除云端 Supabase 文档吗？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-local-remove"],
+      "evidence_keywords": ["本机移除", "Supabase", "不删除", "云端"],
+      "notes": "Covers local remove product boundary."
+    },
+    {
+      "id": "vector-delta-doc-ids",
+      "source_type": "rag",
+      "difficulty": "medium",
+      "query": "vector-sync pull-delta 的 doc_ids 参数有什么作用？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-vector-delta"],
+      "evidence_keywords": ["doc_ids", "pull-delta", "定向", "向量"],
+      "notes": "Covers targeted vector delta sync."
+    },
+    {
+      "id": "offline-local-rag",
+      "source_type": "offline",
+      "difficulty": "hard",
+      "query": "离线时 ReadVerse 的 RAG 为什么仍然能返回本地结果？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-offline-local-rag"],
+      "evidence_keywords": ["本地", "离线", "vectorStore", "localRagRetriever"],
+      "notes": "Covers offline local RAG fallback."
+    },
+    {
+      "id": "reader-qa-streaming",
+      "source_type": "reader_qa",
+      "difficulty": "medium",
+      "query": "Reader QA 为什么统一为流式接口？",
+      "top_k": 3,
+      "expected_doc_ids": ["rag-eval-reader-qa-streaming"],
+      "evidence_keywords": ["流式", "SSE", "delta", "Reader QA"],
+      "notes": "Covers streaming reader QA."
+    }
+  ]
+}

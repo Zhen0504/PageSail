@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "description": "Deterministic seed documents for scripts/eval_rag.py. These docs are intentionally short and include the evidence keywords used by rag_eval_cases.json.",
+  "docs": [
+    {
+      "doc_id": "rag-eval-qwen-provider",
+      "title": "RAG Eval - Qwen Provider",
+      "source_url": "local://rag_eval/qwen-provider",
+      "markdown": "# Qwen 主链路\n\nReadVerse 当前默认使用阿里通义千问作为国产大模型主链路。工程配置中 Qwen 负责 LLM、Embedding、TTS 和 ASR，旧 vivo 链路只作为历史兼容参考。"
+    },
+    {
+      "doc_id": "rag-eval-markdown-metadata",
+      "title": "RAG Eval - Markdown Metadata",
+      "source_url": "local://rag_eval/markdown-metadata",
+      "markdown": "# Markdown 分块 metadata\n\nRAG 分块保留 section_title 和 content_type，是为了让 Markdown 章节、列表、表格、引用和代码块在召回后仍能被解释。分块 metadata 能帮助 Reader QA 展示来源章节并降低证据噪声。"
+    },
+    {
+      "doc_id": "rag-eval-voice-note",
+      "title": "RAG Eval - Voice Note",
+      "source_url": "local://rag_eval/voice-note",
+      "markdown": "# 语音速记展示\n\n语音速记在 Reader 中采用三段式展示：顶部显示原音频，中间显示 AI 总结，下方保留 ASR 转写。这样用户既能回听录音，也能快速阅读整理后的内容。"
+    },
+    {
+      "doc_id": "rag-eval-markdown-vectorization",
+      "title": "RAG Eval - Markdown Vectorization",
+      "source_url": "local://rag_eval/markdown-vectorization",
+      "markdown": "# Markdown 文件上传向量化\n\nMarkdown 文件上传会绕过 MinerU 解析，直接读取 Markdown 正文并调用 chunk_and_store 写入向量库。文件上传、文本创建和语音速记都会进入向量化，但网页向量化仍需 ready 准入。"
+    },
+    {
+      "doc_id": "rag-eval-web-source-card",
+      "title": "RAG Eval - Web Source Card",
+      "source_url": "local://rag_eval/web-source-card",
+      "markdown": "# 网页原文来源卡片\n\n网页导入文章在 Reader 标题下方展示原文来源卡片。卡片保留 source_url，用户可以打开原文或复制链接进行核验，避免只依赖清洗后的正文。"
+    },
+    {
+      "doc_id": "rag-eval-web-degraded",
+      "title": "RAG Eval - Web Degraded",
+      "source_url": "local://rag_eval/web-degraded",
+      "markdown": "# 网页 degraded 质量门槛\n\n网页导入遇到验证码、登录页、正文过短、反爬保护、429 限流或 JavaScript 空壳时，会被标记为 degraded。degraded 内容默认不应进入向量库，避免污染 RAG 证据。"
+    },
+    {
+      "doc_id": "rag-eval-local-remove",
+      "title": "RAG Eval - Local Remove Boundary",
+      "source_url": "local://rag_eval/local-remove",
+      "markdown": "# 本机移除边界\n\n从本机移除文章只影响当前设备：隐藏本机列表并清理本地正文、向量和音频缓存。它不会删除云端 Supabase 文档，也不会删除服务端 Chroma 或 OSS 资源。"
+    },
+    {
+      "doc_id": "rag-eval-vector-delta",
+      "title": "RAG Eval - Vector Delta doc_ids",
+      "source_url": "local://rag_eval/vector-delta",
+      "markdown": "# vector-sync pull-delta doc_ids\n\nvector-sync 的 pull-delta 接口支持 doc_ids 参数。客户端恢复单篇文章时，可以通过 doc_ids 定向拉取该文档向量；即使 last_version 与 server_version 相同，也不会提前返回空 delta。"
+    },
+    {
+      "doc_id": "rag-eval-offline-local-rag",
+      "title": "RAG Eval - Offline Local RAG",
+      "source_url": "local://rag_eval/offline-local-rag",
+      "markdown": "# 离线本地 RAG\n\n离线时 ReadVerse 依赖本地 vectorStore 和 localRagRetriever 返回本地结果。当前本地检索仍偏轻量，后续会增强 BM25、中文 bigram 和 RRF，但已经能在断网阅读时给出可解释的本地联想。"
+    },
+    {
+      "doc_id": "rag-eval-reader-qa-streaming",
+      "title": "RAG Eval - Reader QA Streaming",
+      "source_url": "local://rag_eval/reader-qa-streaming",
+      "markdown": "# Reader QA 流式接口\n\nReader QA 已统一为 SSE 流式接口。后端先发送 meta，再持续发送 delta，最后发送 done；前端按文章隔离临时历史，让用户能边读边看到 Reader QA 回答逐步生成。"
+    }
+  ]
+}

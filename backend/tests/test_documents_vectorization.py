@@ -1,0 +1,522 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api.v1 import documents as documents_api
+from app.core.deps import get_device_uuid
+
+
+class _FakeDocumentTable:
+    def __init__(self, rows=None) -> None:
+        self.insert_payload = None
+        self.update_payloads = []
+        self.filters = {}
+        self.rows = rows or []
+        self.limit_count = None
+        self.mode = ""
+
+    def select(self, _fields):
+        self.mode = "select"
+        self.filters = {}
+        self.limit_count = None
+        return self
+
+    def insert(self, payload):
+        self.mode = "insert"
+        self.insert_payload = payload
+        return self
+
+    def update(self, payload):
+        self.mode = "update"
+        self.update_payloads.append(payload)
+        return self
+
+    def eq(self, key, value):
+        self.filters[key] = value
+        return self
+
+    def limit(self, count):
+        self.limit_count = count
+        return self
+
+    def execute(self):
+        if self.mode == "select":
+            rows = [
+                row
+                for row in self.rows
+                if all(str(row.get(key)) == str(value) for key, value in self.filters.items())
+            ]
+            if self.limit_count is not None:
+                rows = rows[: self.limit_count]
+            return type("Result", (), {"data": rows})()
+
+        if self.mode == "insert":
+            payload = self.insert_payload or {}
+            return type(
+                "Result",
+                (),
+                {
+                    "data": [
+                        {
+                            "id": "33333333-3333-3333-3333-333333333333",
+                            "device_uuid": payload.get("device_uuid", "device-vector-1"),
+                            "title": payload.get("title", "测试文档"),
+                            "raw_content": payload.get("raw_content", ""),
+                            "document_type": payload.get("document_type", "text"),
+                            "parse_status": payload.get("parse_status", "ready"),
+                            "source_url": payload.get("source_url"),
+                            "created_at": "2026-05-29T00:00:00+00:00",
+                        }
+                    ]
+                },
+            )()
+
+        return type("Result", (), {"data": []})()
+
+
+class _FakeSupabaseClient:
+    def __init__(self, rows=None) -> None:
+        self.document_table = _FakeDocumentTable(rows=rows)
+
+    def table(self, name: str):
+        if name != "documents":
+            raise AssertionError(f"Unexpected table: {name}")
+        return self.document_table
+
+
+class DocumentVectorizationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        app = FastAPI()
+        app.include_router(documents_api.router)
+        app.dependency_overrides[get_device_uuid] = lambda: "device-vector-1"
+        self.client = TestClient(app)
+        with documents_api._UPLOAD_TASKS_LOCK:
+            documents_api._UPLOAD_TASKS.clear()
+
+    def tearDown(self) -> None:
+        with documents_api._UPLOAD_TASKS_LOCK:
+            documents_api._UPLOAD_TASKS.clear()
+
+    @patch.object(documents_api, "chunk_and_store")
+    def test_vectorize_document_content_retries_once_after_transient_failure(self, mock_chunk_and_store):
+        mock_chunk_and_store.side_effect = [
+            RuntimeError("Request timed out"),
+            {
+                "doc_id": "33333333-3333-3333-3333-333333333333",
+                "chunk_count": 3,
+                "collection_count": 3,
+            },
+        ]
+
+        result = documents_api._vectorize_document_content(
+            markdown_text="# 可恢复向量化\n\n第一次超时后应自动再试一次。",
+            device_uuid="device-vector-1",
+            doc_id="33333333-3333-3333-3333-333333333333",
+        )
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result["chunk_count"], 3)
+        self.assertEqual(mock_chunk_and_store.call_count, 2)
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_create_document_vectorizes_text_content(self, mock_chunk_and_store, mock_get_supabase_client):
+        mock_chunk_and_store.return_value = {
+            "doc_id": "33333333-3333-3333-3333-333333333333",
+            "chunk_count": 2,
+            "collection_count": 2,
+        }
+        mock_get_supabase_client.return_value = _FakeSupabaseClient()
+
+        response = self.client.post(
+            "/api/v1/documents/",
+            json={"title": "移动端知识问答", "raw_content": "正文需要进入向量库。"},
+        )
+
+        self.assertEqual(response.status_code, 201)
+        mock_chunk_and_store.assert_called_once()
+        kwargs = mock_chunk_and_store.call_args.kwargs
+        self.assertEqual(kwargs["device_uuid"], "device-vector-1")
+        self.assertEqual(kwargs["doc_id"], "33333333-3333-3333-3333-333333333333")
+        self.assertIn("# 移动端知识问答", kwargs["markdown_text"])
+        self.assertIn("正文需要进入向量库。", kwargs["markdown_text"])
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_markdown_upload_task_reads_markdown_and_vectorizes(self, mock_chunk_and_store, mock_get_supabase_client):
+        fake_client = _FakeSupabaseClient()
+        mock_get_supabase_client.return_value = fake_client
+        mock_chunk_and_store.return_value = {
+            "doc_id": "44444444-4444-4444-4444-444444444444",
+            "chunk_count": 3,
+            "collection_count": 3,
+        }
+
+        with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as tmp:
+            tmp.write("# Markdown 上传\n\n这是一篇本地 Markdown 文档。")
+            tmp_path = Path(tmp.name)
+
+        task_id = "task-markdown-1"
+        documents_api._persist_upload_task(
+            {
+                "task_id": task_id,
+                "doc_id": "44444444-4444-4444-4444-444444444444",
+                "device_uuid": "device-vector-1",
+                "source_file_name": "sample.md",
+                "status": "pending",
+                "rag_status": "pending",
+                "provider": "markdown",
+                "provider_task_id": None,
+                "provider_batch_id": None,
+                "vector_chunk_count": None,
+                "vector_collection_count": None,
+                "error_message": None,
+                "created_at": "2026-05-29T00:00:00+00:00",
+                "updated_at": "2026-05-29T00:00:00+00:00",
+            }
+        )
+
+        documents_api._run_markdown_upload_task(
+            task_id=task_id,
+            doc_id="44444444-4444-4444-4444-444444444444",
+            device_uuid="device-vector-1",
+            local_path=str(tmp_path),
+        )
+
+        stored_updates = fake_client.document_table.update_payloads
+        self.assertEqual(stored_updates[-1]["document_type"], "markdown")
+        self.assertEqual(stored_updates[-1]["parse_status"], "ready")
+        self.assertEqual(stored_updates[-1]["title"], "Markdown 上传")
+        mock_chunk_and_store.assert_called_once()
+        self.assertIn("本地 Markdown 文档", mock_chunk_and_store.call_args.kwargs["markdown_text"])
+        task = documents_api._get_upload_task(task_id)
+        self.assertEqual(task["status"], "ready")
+        self.assertEqual(task["rag_status"], "ready")
+        self.assertEqual(task["vector_chunk_count"], 3)
+
+    @patch.object(documents_api.logger, "exception")
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_markdown_upload_task_keeps_document_ready_when_vectorization_fails(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+        mock_logger_exception,
+    ):
+        fake_client = _FakeSupabaseClient()
+        mock_get_supabase_client.return_value = fake_client
+        mock_chunk_and_store.side_effect = RuntimeError("QWEN_API_KEY is required for Qwen embedding requests")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as tmp:
+            tmp.write("# Markdown 上传\n\n正文已经可阅读，但向量化失败。")
+            tmp_path = Path(tmp.name)
+
+        task_id = "task-markdown-vector-failed"
+        documents_api._persist_upload_task(
+            {
+                "task_id": task_id,
+                "doc_id": "66666666-6666-6666-6666-666666666666",
+                "device_uuid": "device-vector-1",
+                "source_file_name": "failed-vector.md",
+                "status": "pending",
+                "rag_status": "pending",
+                "provider": "markdown",
+                "provider_task_id": None,
+                "provider_batch_id": None,
+                "vector_chunk_count": None,
+                "vector_collection_count": None,
+                "error_message": None,
+                "created_at": "2026-05-29T00:00:00+00:00",
+                "updated_at": "2026-05-29T00:00:00+00:00",
+            }
+        )
+
+        documents_api._run_markdown_upload_task(
+            task_id=task_id,
+            doc_id="66666666-6666-6666-6666-666666666666",
+            device_uuid="device-vector-1",
+            local_path=str(tmp_path),
+        )
+
+        stored_updates = fake_client.document_table.update_payloads
+        self.assertEqual(stored_updates[-1]["parse_status"], "ready")
+        task = documents_api._get_upload_task(task_id)
+        self.assertEqual(task["status"], "ready")
+        self.assertEqual(task["rag_status"], "failed")
+        self.assertEqual(task["error_message"], "Markdown vectorization failed")
+        self.assertIsNone(task["vector_chunk_count"])
+        mock_logger_exception.assert_called()
+
+    @patch.object(documents_api, "get_supabase_client")
+    def test_parse_task_recovers_from_document_row_after_process_restart(self, mock_get_supabase_client):
+        doc_id = "44444444-4444-4444-4444-444444444444"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "source_file_name": "sample.md",
+                    "document_type": "markdown",
+                    "parse_status": "ready",
+                    "created_at": "2026-05-29T00:00:00+00:00",
+                    "updated_at": "2026-05-29T00:01:00+00:00",
+                }
+            ]
+        )
+
+        response = self.client.get(f"/api/v1/documents/tasks/{doc_id}")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["task_id"], doc_id)
+        self.assertEqual(payload["doc_id"], doc_id)
+        self.assertEqual(payload["status"], "ready")
+        self.assertEqual(payload["rag_status"], "ready")
+        self.assertEqual(payload["provider"], "markdown")
+
+    @patch.object(documents_api, "claim_stale_background_jobs_for_replay")
+    def test_stale_parse_job_marks_document_error(self, mock_claim_stale):
+        doc_id = "55555555-5555-5555-5555-555555555555"
+        fake_client = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "source_file_name": "stale.pdf",
+                    "document_type": "pdf",
+                    "parse_status": "processing",
+                    "created_at": "2026-05-29T00:00:00+00:00",
+                    "updated_at": "2026-05-29T00:01:00+00:00",
+                }
+            ]
+        )
+        mock_claim_stale.return_value = [
+            {
+                "id": "job-stale",
+                "resource_id": doc_id,
+                "metadata": {"source_file_name": "stale.pdf"},
+            }
+        ]
+
+        failed = documents_api._fail_stale_document_parse_jobs(fake_client, "device-vector-1")
+
+        self.assertEqual(failed, 1)
+        self.assertEqual(fake_client.document_table.update_payloads[-1]["parse_status"], "error")
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "summarize_voice_note_transcript")
+    @patch.object(documents_api, "transcribe_voice_note")
+    @patch.object(documents_api, "upload_file")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_voice_note_task_vectorizes_ready_content(
+        self,
+        mock_chunk_and_store,
+        mock_upload_file,
+        mock_transcribe_voice_note,
+        mock_summarize_voice_note_transcript,
+        mock_get_supabase_client,
+    ):
+        fake_client = _FakeSupabaseClient()
+        mock_get_supabase_client.return_value = fake_client
+        mock_upload_file.return_value = "https://oss.example.com/voice.webm"
+        mock_transcribe_voice_note.return_value = "语音转写内容需要进入向量库。"
+        mock_summarize_voice_note_transcript.return_value = "语音总结"
+        mock_chunk_and_store.return_value = {
+            "doc_id": "55555555-5555-5555-5555-555555555555",
+            "chunk_count": 1,
+            "collection_count": 4,
+        }
+
+        with tempfile.NamedTemporaryFile("wb", suffix=".webm", delete=False) as tmp:
+            tmp.write(b"voice")
+            tmp_path = Path(tmp.name)
+
+        documents_api._run_voice_note_task(
+            doc_id="55555555-5555-5555-5555-555555555555",
+            device_uuid="device-vector-1",
+            title="语音速记",
+            original_name="voice.webm",
+            safe_duration=12,
+            trimmed_note="用户备注",
+            local_path=str(tmp_path),
+        )
+
+        mock_chunk_and_store.assert_called_once()
+        kwargs = mock_chunk_and_store.call_args.kwargs
+        self.assertEqual(kwargs["doc_id"], "55555555-5555-5555-5555-555555555555")
+        self.assertIn("语音转写内容需要进入向量库。", kwargs["markdown_text"])
+        self.assertIn("语音总结", kwargs["markdown_text"])
+        self.assertEqual(fake_client.document_table.update_payloads[-1]["parse_status"], "ready")
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_revectorize_ready_document_writes_vectors(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+    ):
+        doc_id = "77777777-7777-7777-7777-777777777777"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "title": "重新向量化文档",
+                    "raw_content": "正文已经可读，需要重新进入知识库。",
+                    "document_type": "text",
+                    "parse_status": "ready",
+                    "source_url": None,
+                    "image_assets": [],
+                }
+            ]
+        )
+        mock_chunk_and_store.return_value = {
+            "doc_id": doc_id,
+            "chunk_count": 2,
+            "collection_count": 9,
+        }
+
+        response = self.client.post(f"/api/v1/documents/{doc_id}/revectorize")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["doc_id"], doc_id)
+        self.assertEqual(payload["rag_status"], "ready")
+        self.assertEqual(payload["vector_chunk_count"], 2)
+        self.assertEqual(payload["vector_collection_count"], 9)
+        mock_chunk_and_store.assert_called_once()
+        kwargs = mock_chunk_and_store.call_args.kwargs
+        self.assertEqual(kwargs["device_uuid"], "device-vector-1")
+        self.assertEqual(kwargs["doc_id"], doc_id)
+        self.assertIn("# 重新向量化文档", kwargs["markdown_text"])
+        self.assertIn("正文已经可读", kwargs["markdown_text"])
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_revectorize_degraded_web_document_is_rejected(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+    ):
+        doc_id = "88888888-8888-8888-8888-888888888888"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "title": "验证码页",
+                    "raw_content": "# 请先登录\n\n登录后查看完整内容，验证码登录。",
+                    "document_type": "link",
+                    "parse_status": "degraded",
+                    "source_url": "https://example.com/private",
+                    "image_assets": [],
+                }
+            ]
+        )
+
+        response = self.client.post(f"/api/v1/documents/{doc_id}/revectorize")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Degraded web documents", response.json()["detail"])
+        mock_chunk_and_store.assert_not_called()
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_revectorize_empty_ready_document_is_rejected(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+    ):
+        doc_id = "99999999-9999-9999-9999-999999999999"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "title": "空正文",
+                    "raw_content": "   ",
+                    "document_type": "text",
+                    "parse_status": "ready",
+                    "source_url": None,
+                    "image_assets": [],
+                }
+            ]
+        )
+
+        response = self.client.post(f"/api/v1/documents/{doc_id}/revectorize")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Document content is empty")
+        mock_chunk_and_store.assert_not_called()
+
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_revectorize_ready_link_that_fails_quality_gate_is_rejected(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+    ):
+        doc_id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "title": "旧网页状态",
+                    "raw_content": "# Just a moment\n\nChecking your browser before accessing the site. cloudflare cf-ray security check.",
+                    "document_type": "link",
+                    "parse_status": "ready",
+                    "source_url": "https://example.com/protected",
+                    "image_assets": [],
+                }
+            ]
+        )
+
+        response = self.client.post(f"/api/v1/documents/{doc_id}/revectorize")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Degraded web documents", response.json()["detail"])
+        mock_chunk_and_store.assert_not_called()
+
+    @patch.object(documents_api.logger, "exception")
+    @patch.object(documents_api, "get_supabase_client")
+    @patch.object(documents_api, "chunk_and_store")
+    def test_revectorize_returns_failed_when_vectorization_fails(
+        self,
+        mock_chunk_and_store,
+        mock_get_supabase_client,
+        mock_logger_exception,
+    ):
+        doc_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        mock_get_supabase_client.return_value = _FakeSupabaseClient(
+            rows=[
+                {
+                    "id": doc_id,
+                    "device_uuid": "device-vector-1",
+                    "title": "失败重试文档",
+                    "raw_content": "正文可读，但本次向量化服务失败。",
+                    "document_type": "text",
+                    "parse_status": "ready",
+                    "source_url": None,
+                    "image_assets": [],
+                }
+            ]
+        )
+        mock_chunk_and_store.side_effect = RuntimeError("embedding timeout")
+
+        response = self.client.post(f"/api/v1/documents/{doc_id}/revectorize")
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["rag_status"], "failed")
+        self.assertEqual(payload["rag_error_code"], "unknown")
+        self.assertEqual(payload["rag_error_message"], "文档可读，但重新向量化失败")
+        mock_logger_exception.assert_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

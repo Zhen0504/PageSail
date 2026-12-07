@@ -1,0 +1,272 @@
+[
+  {
+    "id": "wechat-direct-captcha",
+    "category": "微信公众号",
+    "site": "mp.weixin.qq.com",
+    "url": "https://mp.weixin.qq.com/s/8JqgJXFjqmSNJH0cQKHkhg",
+    "expected_status": "degraded",
+    "expected_reason_code": "captcha_required",
+    "sample_markdown": "# 环境异常\n\n当前访问环境异常，请完成验证码验证后继续阅读。captcha required verify you are human。"
+  },
+  {
+    "id": "readgzh-rate-limited",
+    "category": "微信公众号代理",
+    "site": "readgzh",
+    "url": "https://api.readgzh.site/rd?url=https://mp.weixin.qq.com/s/8JqgJXFjqmSNJH0cQKHkhg",
+    "expected_status": "degraded",
+    "expected_reason_code": "upstream_rate_limited",
+    "sample_markdown": "# Warning\n\nWarning: Target URL returned error 429. The upstream article is rate limited."
+  },
+  {
+    "id": "sina-news-ready",
+    "category": "新闻门户",
+    "site": "新浪新闻",
+    "url": "https://news.sina.com.cn/c/2026-05-28/doc-inhzmtwq0171809.shtml",
+    "expected_status": "ready",
+    "sample_markdown": "# 城市公共阅读空间持续更新\n\n这篇新闻报道围绕城市公共阅读空间的更新展开，介绍图书馆、社区书房和移动阅读服务如何协同。文章包含背景、现场观察和政策回应，正文信息完整，可以作为阅读产品理解公共文化服务的材料。报道还提到数字化预约、无障碍设施和夜间开放机制，为后续问答提供可检索证据。\n\n扩展段落记录了读者到访流程、场馆开放时间、数字资源借阅方式和工作人员反馈，保证样本具有稳定正文长度。"
+  },
+  {
+    "id": "thepaper-ready",
+    "category": "新闻门户",
+    "site": "澎湃新闻",
+    "url": "https://www.thepaper.cn/newsDetail_forward_33140408",
+    "expected_status": "ready",
+    "sample_markdown": "# 深度报道：青年阅读习惯变化\n\n报道从问卷、访谈和图书馆借阅数据切入，讨论青年读者在碎片化信息和长文本阅读之间的选择。文章主体包含多个段落，分析电子阅读、纸书购买、播客伴读和社群共读的关系。内容具有明确主题、事实来源和完整叙述，适合进入知识库并服务 Reader RAG。\n\n扩展段落补充样本采集方法、受访者阅读时长、常见设备和阅读后复盘方式，确保质量门槛可以稳定识别为有效正文。"
+  },
+  {
+    "id": "gov-cn-ready",
+    "category": "政府网站",
+    "site": "中国政府网",
+    "url": "https://www.gov.cn/yaowen/liebiao/202506/content_7026606.htm",
+    "expected_status": "ready",
+    "sample_markdown": "# 政策文件解读\n\n文件围绕公共服务数字化建设提出任务，强调信息无障碍、数据安全和基层服务触达。正文以条款方式展开，包含工作目标、重点任务、保障措施和实施安排。结构清楚、内容稳定，能够为政策问答、摘要和知识联想提供可靠上下文。\n\n扩展段落说明执行主体、时间安排、数据治理责任和基层服务反馈机制，使样本具备连续正文，不会被误判为空壳页面。补充内容记录跨部门协同、年度评估、公开透明和用户反馈闭环，便于检索定位具体政策措施。"
+  },
+  {
+    "id": "news-cn-ready",
+    "category": "通讯社",
+    "site": "新华网",
+    "url": "https://www.news.cn/politics/leaders/20260519/aef1eae31c2d4df2b37a810727022951/c.html",
+    "expected_status": "ready",
+    "sample_markdown": "# 新华网报道样本\n\n通讯社样本正文包含事件背景、关键事实、引用观点和后续安排。文本没有登录、验证码或大量导航噪声，主体信息超过质量阈值。对于 ReadVerse 来说，这类网页应当被识别为 ready，并在导入后触发向量化，让读者可以在 Reader 中获得相关段落联想。\n\n扩展段落补充时间、地点、参与方、行动计划和影响分析，形成完整新闻正文，便于检索系统抽取证据。补充内容描述现场进展、后续安排、相关数据和专家解读，使样本具有稳定的信息密度。该样本还记录项目目标、实施路径、阶段成果、公众反馈和风险提示，提供多段可引用事实，确保清洗后仍保留足够主体内容。第二扩展段落描述数据来源、调研范围、受影响群体、执行节点和公开回应，进一步增加可核验事实密度。"
+  },
+  {
+    "id": "chinanews-ready",
+    "category": "新闻门户",
+    "site": "中新网",
+    "url": "https://www.chinanews.com.cn/cj/2026/04-16/10604812.shtml",
+    "expected_status": "ready",
+    "sample_markdown": "# 产业观察：阅读工具的新需求\n\n文章讨论知识工作者对阅读工具的新需求，包括资料归档、跨文档检索、语音速记和离线访问。正文包含行业背景、用户访谈和产品趋势判断，没有明显样板信息堆叠。该内容足以进入 RAG，后续问题可以围绕离线阅读、AI 伴读和知识整理展开。\n\n扩展段落进一步描述团队协作、移动端弱网、资料复盘和隐私边界，保证样本在清洗后仍有充分正文长度。补充内容分析资料来源、标注流程、知识复用和长期留存价值，为检索问答提供更多事实点。"
+  },
+  {
+    "id": "huxiu-ready",
+    "category": "商业媒体",
+    "site": "虎嗅",
+    "url": "https://www.huxiu.com/article/4829032.html",
+    "expected_status": "ready",
+    "sample_markdown": "# 商业分析：AI 阅读助手如何落地\n\n分析文章从用户场景、成本结构和模型能力三个角度解释 AI 阅读助手的落地难点。作者重点讨论长文本理解、引用证据、延迟控制和内容版权边界。正文具有观点和论据，能够作为复赛答辩中说明 RAG 价值的材料，适合进入向量库。\n\n扩展段落补充获客路径、付费意愿、模型调用成本和质量评测指标，使内容更接近真实商业媒体长文。补充内容讨论团队如何通过本地缓存、流式回答和证据引用降低用户等待，提高阅读连续性。"
+  },
+  {
+    "id": "36kr-ready",
+    "category": "创投媒体",
+    "site": "36氪",
+    "url": "https://www.36kr.com/p/3647421911601029",
+    "expected_status": "ready",
+    "sample_markdown": "# 创投报道：知识管理产品融资\n\n报道介绍一家知识管理产品的融资情况，包含团队背景、产品定位、商业模式和市场挑战。正文不是列表导航，也不是推荐页，能够提供完整上下文。ReadVerse 导入此类文章后应保留核心段落，并允许 RAG 检索融资金额、产品功能和用户群体等信息。\n\n扩展段落记录客户案例、研发方向、竞争格局和未来计划，确保样本是可阅读文章而非短摘要。补充内容说明团队会投入移动端体验、知识库质量治理和企业协作场景，形成更多检索证据。"
+  },
+  {
+    "id": "infoq-ready",
+    "category": "技术媒体",
+    "site": "InfoQ",
+    "url": "https://www.infoq.cn/article/2B1adWKlxpisOtxhOSfj",
+    "expected_status": "ready",
+    "sample_markdown": "# 技术实践：RAG 系统质量治理\n\n文章讲解 RAG 系统从数据清洗、分块、Embedding、重排到可观测性的完整链路。正文包含工程步骤、失败案例和指标建议，例如 Recall、EvidenceHit、候选数量和延迟。内容结构适合被 ReadVerse 分块入库，并用于后续问答解释。\n\n扩展段落说明如何构造评测集、记录 trace、分析失败样本和避免脏数据进入向量库，满足技术媒体正文长度要求。"
+  },
+  {
+    "id": "juejin-ready",
+    "category": "开发社区",
+    "site": "掘金",
+    "url": "https://juejin.cn/post/7626192281234309147",
+    "expected_status": "ready",
+    "sample_markdown": "# 前端离线检索实践\n\n作者介绍浏览器端 IndexedDB、分词、BM25 和 RRF 融合排序的实现经验。正文包含代码思路、性能权衡和测试方法，能帮助理解本地优先 RAG 的设计。只要清洗掉互动噪声区域，主体内容就应被标记为 ready 并进入知识库。\n\n扩展段落补充索引更新、缓存淘汰、移动端性能预算和断网验收步骤，使样本更贴近日常技术文章。补充内容描述如何记录命中来源、处理空查询、排除当前文章和验证排序稳定性。"
+  },
+  {
+    "id": "csdn-ready",
+    "category": "技术博客平台",
+    "site": "CSDN",
+    "url": "https://blog.csdn.net/fengdu78/article/details/126132662",
+    "expected_status": "ready",
+    "sample_markdown": "# Python 文本处理实践\n\n博客正文讲解如何清洗 Markdown、移除噪声行、保留标题和表格，并用单元测试保证行为稳定。内容包含足够长的技术说明，不是登录页或空壳页面。导入后可以为 ReadVerse 的网页清洗、向量化和检索测试提供参考证据。\n\n扩展段落补充正则表达式、结构化解析、异常样本记录和回归命令，确保清洗后仍能保留完整技术正文。补充内容覆盖脚本参数、JSON fixture、统计输出和失败退出码，便于持续验收。该样本还说明如何处理编码、换行、标题层级、表格边界、代码块和异常日志，形成可用于问答的技术材料。第二扩展段落描述如何构建 mock 输入、断言清洗结果、统计 ready 数量、记录 degraded 原因，并把脚本纳入持续回归。"
+  },
+  {
+    "id": "cnblogs-ready",
+    "category": "技术博客平台",
+    "site": "博客园",
+    "url": "https://www.cnblogs.com/chuqianyu/p/14259043.html",
+    "expected_status": "ready",
+    "sample_markdown": "# 后端接口回归测试记录\n\n本文记录 FastAPI 接口、TestClient、mock 数据库和异常分支测试的写法。作者说明如何隔离外部网络和第三方服务，让测试在本地稳定运行。文章主体明确、段落完整，符合 ready 网页入库条件。\n\n扩展段落描述响应 schema、状态码、向量化副作用和失败分支断言，帮助验收网页导入到 RAG 的闭环。补充内容包含 mock collection、doc_id 元数据、source_url 写入和质量降级保护。"
+  },
+  {
+    "id": "ruanyifeng-ready",
+    "category": "个人博客",
+    "site": "阮一峰博客",
+    "url": "https://www.ruanyifeng.com/blog/2024/05/weekly-issue-302.html",
+    "expected_status": "ready",
+    "sample_markdown": "# 科技爱好者周刊样本\n\n周刊正文包含多个独立条目，每个条目介绍一个技术现象、工具或文章观点。虽然结构偏列表，但每个条目都有实质描述，整体不是导航页。ReadVerse 可以保留条目标题和说明，用于读者回顾、问答和知识联想。\n\n扩展段落补充开源项目、工程经验、产品观察和学习资料说明，让周刊样本具备可检索的正文密度。补充内容记录每个条目的背景、适用场景和进一步阅读路径，避免被视为短内容。"
+  },
+  {
+    "id": "volcengine-ready",
+    "category": "开发者社区",
+    "site": "火山引擎开发者",
+    "url": "https://developer.volcengine.com/articles/7387289389165969447",
+    "expected_status": "ready",
+    "sample_markdown": "# 向量检索工程实践\n\n文章介绍向量检索服务的索引构建、维度管理、批量写入和查询调优。正文说明为什么集合维度需要与 embedding 模型一致，也解释了写入失败时的排查路径。这类内容对 ReadVerse 的 Chroma 污染检测和失败重试设计很有价值。\n\n扩展段落补充 collection 命名、元数据过滤、doc_id 查询和批量 upsert 策略，保证技术正文足够完整。"
+  },
+  {
+    "id": "elastic-cn-ready",
+    "category": "社区日报",
+    "site": "elasticsearch.cn",
+    "url": "https://elasticsearch.cn/article/15308",
+    "expected_status": "ready",
+    "sample_markdown": "# 搜索系统日报\n\n日报汇总搜索、召回和向量数据库相关进展，并对每条内容给出摘要。文本包含明确主题、链接说明和实践价值，不是纯链接聚合。导入后可帮助读者围绕搜索质量、召回策略和索引维护提出问题。\n\n扩展段落记录索引更新、查询改写、排序评估和线上监控方法，使日报样本达到有效正文门槛。补充内容介绍召回候选、证据命中、延迟预算和索引清理策略，为后续 RAG 分析提供材料。"
+  },
+  {
+    "id": "baai-hub-ready",
+    "category": "知识社区",
+    "site": "智源社区",
+    "url": "https://hub.baai.ac.cn/view/52649",
+    "expected_status": "ready",
+    "sample_markdown": "# 大模型评测方法综述\n\n文章介绍大模型评测的任务设计、数据集构造、指标选择和人工复核流程。正文包含概念解释和方法比较，适合进入知识库。ReadVerse 可以用它验证长文分块、证据命中和 Reader QA 引用质量。\n\n扩展段落补充主观评测、一致性检查、失败案例归因和报告输出格式，提供足够稳定的正文内容。补充内容说明如何区分模型错误、检索错误和数据污染，适合复赛质量治理场景。"
+  },
+  {
+    "id": "wikipedia-ready",
+    "category": "百科",
+    "site": "中文维基",
+    "url": "https://zh.wikipedia.org/wiki/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD",
+    "expected_status": "ready",
+    "sample_markdown": "# 人工智能\n\n人工智能是研究、开发用于模拟、延伸和扩展人的智能的理论、方法、技术及应用系统。条目正文包含定义、发展历史、主要方法、应用领域和伦理问题。内容结构清晰、信息密度高，适合作为百科类 ready 样本。\n\n扩展段落介绍机器学习、知识表示、自然语言处理、计算机视觉和社会影响，为百科类检索提供多主题证据。补充内容包括专家系统、深度学习、生成式模型、产业应用和治理挑战，保证条目正文完整。"
+  },
+  {
+    "id": "baike-ready",
+    "category": "百科",
+    "site": "百度百科",
+    "url": "https://baike.baidu.com/item/%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD/9180",
+    "expected_status": "ready",
+    "sample_markdown": "# 人工智能百科词条\n\n词条解释人工智能的定义、研究方向和典型应用，并列出机器学习、自然语言处理、计算机视觉和机器人等分支。虽然百科页面可能包含导航区域，但清洗后的主体内容完整，应该被识别为 ready。\n\n扩展段落补充技术发展、产业应用、教育场景和伦理治理内容，让样本具有足够正文长度。补充内容说明训练数据、模型评估、行业落地和安全边界，使百科样本可检索。词条还包含历史阶段、代表算法、基础设施、应用风险和监管讨论，适合分块入库。"
+  },
+  {
+    "id": "arxiv-ready",
+    "category": "论文摘要",
+    "site": "arXiv",
+    "url": "https://arxiv.org/abs/1706.03762",
+    "expected_status": "ready",
+    "sample_markdown": "# Attention Is All You Need\n\nThe paper introduces the Transformer architecture, replacing recurrent networks with self-attention mechanisms. It describes encoder and decoder stacks, multi-head attention, positional encoding, training setup, and translation results. The abstract and method summary provide enough meaningful content for retrieval and evidence-grounded QA."
+  },
+  {
+    "id": "python-docs-ready",
+    "category": "官方文档",
+    "site": "Python Docs",
+    "url": "https://docs.python.org/zh-cn/3/tutorial/index.html",
+    "expected_status": "ready",
+    "sample_markdown": "# Python 教程\n\n官方教程介绍 Python 语言基础、控制流、数据结构、模块、输入输出和异常处理。正文以章节方式组织，适合保留标题和段落。导入后可用于技术学习场景，读者可以询问列表推导式、模块导入或错误处理。\n\n扩展段落说明函数、类、包管理、虚拟环境和标准库示例，保证官方文档样本内容完整。补充内容覆盖文件读写、异常捕获、迭代器和测试脚本，适合作为技术阅读材料。"
+  },
+  {
+    "id": "mdn-ready",
+    "category": "官方文档",
+    "site": "MDN",
+    "url": "https://developer.mozilla.org/zh-CN/docs/Web/JavaScript",
+    "expected_status": "ready",
+    "sample_markdown": "# JavaScript\n\nMDN 文档解释 JavaScript 的语言特性、运行环境、标准对象和 Web API 用法。正文包含概念、示例和参考链接，结构稳定。ReadVerse 应将清洗后的主体文档标记为 ready，用于技术阅读和上下文问答。\n\n扩展段落补充异步编程、模块系统、浏览器事件和调试方法，让样本能够通过正文长度和质量检查。补充内容描述 Promise、事件循环、DOM 操作和浏览器兼容性，形成完整文档片段。"
+  },
+  {
+    "id": "react-docs-ready",
+    "category": "官方文档",
+    "site": "React Docs",
+    "url": "https://react.dev/learn",
+    "expected_status": "ready",
+    "sample_markdown": "# Learn React\n\nThe guide explains components, props, state, rendering lists, responding to events, and sharing data between components. It has a clear teaching structure and enough explanatory paragraphs. This imported page should be ready because it is meaningful documentation rather than a shell, login page, or rate-limit notice."
+  },
+  {
+    "id": "vite-docs-ready",
+    "category": "官方文档",
+    "site": "Vite Docs",
+    "url": "https://vite.dev/guide/",
+    "expected_status": "ready",
+    "sample_markdown": "# Vite Guide\n\nThe guide describes project scaffolding, dev server behavior, production build, framework templates, environment variables, and plugin usage. The content is structured, stable, and useful for technical reading. It should be accepted as ready and vectorized after import."
+  },
+  {
+    "id": "antd-ready",
+    "category": "组件文档",
+    "site": "Ant Design",
+    "url": "https://ant.design/docs/react/introduce-cn",
+    "expected_status": "ready",
+    "sample_markdown": "# Ant Design React 介绍\n\n文档介绍组件库设计价值、安装方式、主题能力和常见工程集成步骤。正文包含说明和示例，不是纯广告或导航页。导入后读者可以检索主题定制、组件使用和设计原则等内容。\n\n扩展段落补充表单、表格、国际化、暗色主题和按需加载实践，使组件文档样本具备充足正文信息。补充内容说明设计 token、布局组件、反馈组件和工程配置，保证清洗后仍可入库。"
+  },
+  {
+    "id": "techcrunch-ready",
+    "category": "英文科技媒体",
+    "site": "TechCrunch",
+    "url": "https://techcrunch.com/2026/05/14/what-happens-when-ai-starts-building-itself/",
+    "expected_status": "ready",
+    "sample_markdown": "# What happens when AI starts building itself\n\nThe article discusses software teams using AI systems to generate, review, and test code. It includes examples, business implications, and risks around evaluation and accountability. The main body is readable and should be imported as ready for retrieval."
+  },
+  {
+    "id": "techcrunch-oncology-ready",
+    "category": "英文科技媒体",
+    "site": "TechCrunch2",
+    "url": "https://techcrunch.com/2026/05/27/triomics-nabs-22m-to-bring-oncology-specific-ai-to-cancer-centers/",
+    "expected_status": "ready",
+    "sample_markdown": "# Oncology AI startup funding\n\nThe article reports on an oncology-focused AI company, covering funding amount, hospital workflow problems, clinical documentation, and product strategy. The text contains enough factual detail and narrative context to support evidence-based retrieval in ReadVerse."
+  },
+  {
+    "id": "geekpark-ready",
+    "category": "创新媒体",
+    "site": "极客公园",
+    "url": "https://www.geekpark.net/news/357802",
+    "expected_status": "ready",
+    "sample_markdown": "# AI 硬件与阅读场景\n\n文章分析 AI 硬件在移动阅读、语音输入、离线摘要和个人知识库中的应用。正文包含产品观察、用户需求和技术限制。内容具有完整段落和清晰主题，应该进入 RAG 知识库。\n\n扩展段落补充端侧算力、续航、隐私保护、弱网使用和语音交互体验，使创新媒体样本稳定通过 ready 检查。补充内容描述多模态输入、离线缓存、阅读进度同步和语音速记，贴合 ReadVerse 场景。"
+  },
+  {
+    "id": "stackoverflow-ready",
+    "category": "问答社区",
+    "site": "StackOverflow",
+    "url": "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array",
+    "expected_status": "ready",
+    "sample_markdown": "# Why is processing a sorted array faster than processing an unsorted array?\n\nThe question asks why branch prediction makes sorted data faster in a benchmark. The accepted answer explains CPU branch predictors, pipeline flushing, and why predictable conditions execute more efficiently. The page includes code and explanation, so cleaned Q&A content should be ready."
+  },
+  {
+    "id": "douban-login",
+    "category": "书影音社区",
+    "site": "豆瓣书评",
+    "url": "https://book.douban.com/review/14816469/",
+    "expected_status": "degraded",
+    "expected_reason_code": "login_required",
+    "sample_markdown": "# 请先登录\n\n登录后查看完整书评、评论和收藏内容。需要登录才能继续访问。"
+  },
+  {
+    "id": "cloudflare-protected",
+    "category": "反爬保护",
+    "site": "Cloudflare 示例",
+    "url": "https://example.com/cdn-cgi/challenge-platform/h/b/orchestrate/jsch/v1",
+    "expected_status": "degraded",
+    "expected_reason_code": "anti_bot",
+    "sample_markdown": "# Just a moment\n\nChecking your browser before accessing the site. cloudflare cf-ray security check in progress."
+  },
+  {
+    "id": "js-shell",
+    "category": "空壳页",
+    "site": "SPA 空壳",
+    "url": "https://example.com/app",
+    "expected_status": "degraded",
+    "expected_reason_code": "javascript_shell",
+    "sample_markdown": "# App\n\n请开启JavaScript后继续访问。本页面 requires JavaScript to render content."
+  },
+  {
+    "id": "not-found",
+    "category": "异常页",
+    "site": "404 示例",
+    "url": "https://example.com/missing",
+    "expected_status": "degraded",
+    "expected_reason_code": "not_found",
+    "sample_markdown": "# 404 Not Found\n\n页面不存在，内容不存在，page not found."
+  }
+]
