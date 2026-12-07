@@ -6,6 +6,7 @@ coverage/
 *.log
 /package-lock.json
 .env*
+!/.env.example
 !backend/.env.example
 !frontend/.env.example
 !frontend/.env.production.example
@@ -78,3 +79,15 @@ venv/
 *.onnx
 *.safetensors
 *.gguf
+
+# Local deployment files, database exports and rollback artifacts
+/deploy/backups/
+/deploy/letsencrypt/
+/deploy/nginx/*.local.conf
+/compose.override.yaml
+/docker-compose.override.yaml
+/compose.override.yml
+/docker-compose.override.yml
+*.dump
+*.sql.gz
+/readverse-deploy-export*.tar.gz

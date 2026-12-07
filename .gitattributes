@@ -1,0 +1,2 @@
+# Preserve Linux shell script line endings on Windows checkouts.
+/deploy/scripts/*.sh text eol=lf
