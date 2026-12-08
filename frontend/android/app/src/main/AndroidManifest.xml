@@ -2,7 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:name="com.readverse.app.bluelm.ReadVerseApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -10,13 +9,6 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
-
-        <uses-native-library
-            android:name="libdmabufheap.so"
-            android:required="false" />
-        <uses-native-library
-            android:name="libvcap_npu_network_v1.so"
-            android:required="false" />
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
@@ -55,7 +47,4 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="mediatek.permission.ACCESS_APU_SYS" />
-    <uses-permission android:name="vivo.aiservice.permission.AISERVICE_ACCESS" />
 </manifest>

@@ -32,6 +32,7 @@ export default function Player({
     documents,
     currentReadingDocument,
     audioUrl,
+    audioError,
     transcript, 
     activeTranscriptId,
     togglePlay,
@@ -757,6 +758,11 @@ export default function Player({
           </div>
 
           {/* Buttons */}
+          {audioError && (
+            <p role="alert" className="mb-3 text-center text-xs text-rose-500">
+              {audioError}
+            </p>
+          )}
           <div className="flex items-center justify-center gap-12">
             <button 
               onClick={() => {

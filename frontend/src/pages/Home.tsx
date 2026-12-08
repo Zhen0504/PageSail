@@ -7,6 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import { cn } from '../lib/utils';
 import type { AppView } from '../lib/navigation';
 import { createDocument, deleteDocument, fetchDocumentParseTask, importLinkDocument, updateDocumentTitle, uploadDocument, uploadVoiceNote } from '../api/documents';
+import { clearPendingVectorSyncForDocs, pendingVectorSyncDocIds, queuePendingVectorSync, recordVectorSyncAttempt } from '../offline/pendingVectorSync';
 import { fetchVectorSyncStatus } from '../api/rag';
 import type { VectorSyncStatusResponse } from '../types/rag';
 import {
@@ -19,6 +20,7 @@ import { getDocumentReadBlockReason } from '../lib/documentReadiness';
 import { formatReadableDocumentTitle } from '../lib/documentTitle';
 import { nextHomeArticleLimit, shouldOpenHomeDrawerFromSwipe, shouldShowHomeScrollTop } from '../lib/homeInteraction';
 import { getHomeGreeting, pickHomeGreetingQuote } from '../lib/homeGreeting';
+import { searchDocuments } from '../lib/documentSearch';
 import {
   getUserWebUrlIdentity,
   normalizeUserWebUrlInput,
@@ -27,8 +29,10 @@ import {
 import {
   formatReadSeconds,
   getMostRecentReadingProgress,
+  removeReadingProgress,
   type ReadingProgressEntry,
 } from '../offline/readingProgress';
+import { removeReaderAnnotationsByDoc } from '../offline/readerAnnotations';
 import {
   clearLatestReplaySummary,
   enqueuePendingLinkImport,
@@ -80,7 +84,7 @@ import StatusCard from '../components/StatusCard';
 import type { DocumentItem, DocumentParseTaskItem } from '../types/document';
 import { autoTriggerMindSyncIfNeeded, fetchLatestMindSync } from '../api/mindSync';
 import type { MindSyncArchiveItem } from '../types/mindSync';
-import { reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
+import { finishMindSyncAutoCheck, reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
 import { isMindSyncArchiveRead } from '../offline/mindSyncReadState';
 
 type UploadStage = 'idle' | 'uploading' | 'queued' | 'processing' | 'ready' | 'failed';
@@ -262,6 +266,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   const [evictedVectorDocs, setEvictedVectorDocs] = useState<EvictedVectorDoc[]>([]);
   const [isVectorSyncLoading, setIsVectorSyncLoading] = useState(false);
   const [vectorSyncError, setVectorSyncError] = useState<string | null>(null);
+  const vectorSyncInFlightRef = useRef<Set<string>>(new Set());
   const [vectorActionMessage, setVectorActionMessage] = useState<string | null>(null);
   const [isVectorCenterOpen, setIsVectorCenterOpen] = useState(false);
   const [selectedEvictDocIds, setSelectedEvictDocIds] = useState<string[]>([]);
@@ -324,10 +329,12 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       }
       try {
         const result = await autoTriggerMindSyncIfNeeded();
+        finishMindSyncAutoCheck(true);
         if (result.status === 'triggered') {
           console.debug('[MindSync] Auto-triggered periodic archive', result.archive?.archive_id);
         }
       } catch (error) {
+        finishMindSyncAutoCheck(false);
         console.debug('[MindSync] Auto-trigger check skipped', error);
       }
     };
@@ -527,22 +534,44 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
 
   const syncDocumentVectorsThenBackfill = useCallback(
     async (docIds: string[]) => {
-      if (docIds.length === 0 || !canAttemptAutoNetwork()) {
+      if (docIds.length === 0) {
         return;
       }
+      queuePendingVectorSync(docIds);
+      if (!canAttemptAutoNetwork()) return;
+      const eligible = docIds.filter((id) => !vectorSyncInFlightRef.current.has(id));
+      if (eligible.length === 0) return;
+      eligible.forEach((id) => vectorSyncInFlightRef.current.add(id));
       try {
-        await syncAllVectorDeltaPages({
-          docIds,
+        const result = await syncAllVectorDeltaPages({
+          docIds: eligible,
           excludedDocIds: getEvictedVectorDocIds(),
         });
+        const completed = result.lastResponse.chunks.map((chunk) => chunk.doc_id);
+        const exhausted = recordVectorSyncAttempt(eligible, completed);
+        if (exhausted.length) {
+          setVectorSyncError(`${exhausted.length} 篇文档的索引尚未就绪，请在资源管理中手动同步或重建索引。`);
+        }
         refreshVectorOverview();
         startBackgroundEmbeddingBackfillIfReady();
       } catch {
         // 文档已可读时，向量增量同步失败不阻断主流程；用户仍可在资源管理里重试。
+      } finally {
+        eligible.forEach((id) => vectorSyncInFlightRef.current.delete(id));
       }
     },
     [refreshVectorOverview, startBackgroundEmbeddingBackfillIfReady],
   );
+
+  useEffect(() => {
+    const retryPending = () => {
+      const ids = pendingVectorSyncDocIds();
+      if (ids.length) void syncDocumentVectorsThenBackfill(ids);
+    };
+    retryPending();
+    const timer = window.setInterval(retryPending, 15000);
+    return () => window.clearInterval(timer);
+  }, [syncDocumentVectorsThenBackfill]);
 
   const toggleDocSelection = (
     docId: string,
@@ -722,6 +751,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
           setVectorActionMessage(`正在同步第 ${batch} 批：已同步 ${synced} / ${total}。`),
       });
       const { snapshot, syncedCount, retainedCount, lastResponse: result } = syncResult;
+      clearPendingVectorSyncForDocs(snapshot.chunks.map((chunk) => chunk.docId));
       const nextMeta = readLocalVectorSyncMeta();
       setVectorSyncMeta(nextMeta);
       setRemoteVectorStatus({
@@ -968,7 +998,12 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         restoreDocumentLocally,
         readHiddenDocumentIds,
         setHiddenDocumentIds,
-        clearLocalDocumentResources,
+        clearLocalDocumentResources: async (deletedDocument) => {
+          await clearLocalDocumentResources(deletedDocument);
+          removeReadingProgress(deletedDocument.id);
+          removeReaderAnnotationsByDoc(deletedDocument.id);
+          clearPendingVectorSyncForDocs([deletedDocument.id]);
+        },
         fetchDocumentsSilently: () => fetchDocuments({ silent: true }),
         enterAutoNetworkBackoff,
       });
@@ -1049,7 +1084,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
             const response = await createDocument({
               title,
               raw_content: rawContent,
-            });
+            }, task.id);
             syncedDocIds.add(response.doc_id);
             await removePendingUploadById(task.id);
             successCount += 1;
@@ -1091,7 +1126,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               });
               continue;
             }
-            const response = await importLinkDocument({ url });
+            const response = await importLinkDocument({ url }, task.id);
             syncedDocIds.add(response.doc_id);
             await removePendingUploadById(task.id);
             successCount += 1;
@@ -1126,7 +1161,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                 file: voiceFile,
                 durationSec: task.payload.durationSec,
                 note: task.payload.note,
-              });
+              }, task.id);
               await markPendingVoiceUploadAsProcessing(task.id, {
                 remoteDocId: response.doc_id,
               });
@@ -1224,7 +1259,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               continue;
             }
 
-            const response = await uploadDocument(file);
+            const response = await uploadDocument(file, task.id);
             await markPendingFileUploadAsProcessing(task.id, {
               remoteTaskId: response.task_id,
               remoteDocId: response.doc_id,
@@ -1418,12 +1453,15 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     }
 
     let stopped = false;
+    let retryCount = 0;
+    let retryTimer: number | null = null;
     const poll = async () => {
       try {
         const task = await fetchDocumentParseTask(selectedFile.taskId!);
         if (stopped) {
           return;
         }
+        retryCount = 0;
         if (task.status === 'ready') {
           await fetchDocuments();
           void syncDocumentVectorsThenBackfill([task.doc_id]);
@@ -1441,19 +1479,18 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                 }
               : current,
           );
-          const docs = useAppStore.getState().documents;
-          const matched = docs.find((item) => item.id === task.doc_id) || null;
           if (ragWarningMessage) {
             return;
           }
-          if (matched) {
-            const detailedDocument = await ensureDocumentDetail(matched);
-            if (detailedDocument) {
-              setCurrentReadingDocument(detailedDocument);
-              setFabPanel(null);
-              setSelectedFile(null);
-              onNavigate('reader');
-            }
+          const detailedDocument = await ensureDocumentDetail(task.doc_id);
+          if (stopped) {
+            return;
+          }
+          if (detailedDocument) {
+            setCurrentReadingDocument(detailedDocument);
+            setFabPanel(null);
+            setSelectedFile(null);
+            onNavigate('reader');
           }
           return;
         }
@@ -1469,21 +1506,14 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
           );
           return;
         }
-        window.setTimeout(poll, 1800);
+        retryTimer = window.setTimeout(poll, 1800);
       } catch (error) {
         if (stopped) {
           return;
         }
-        const message = error instanceof Error ? error.message : '解析状态查询失败';
-        setSelectedFile((current) =>
-          current && current.taskId === selectedFile.taskId
-            ? {
-                ...current,
-                status: 'failed',
-                errorMessage: explainUploadError(message),
-              }
-            : current,
-        );
+        retryCount += 1;
+        setQueueNoticeMessage('暂时无法查询解析状态，网络恢复后会继续检查。');
+        retryTimer = window.setTimeout(poll, Math.min(30_000, 1800 * 2 ** Math.min(retryCount, 4)));
       }
     };
 
@@ -1491,6 +1521,9 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     return () => {
       stopped = true;
       window.clearTimeout(timer);
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, [
     selectedFile?.taskId,
@@ -1699,16 +1732,14 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       } catch (error) {
         const message = error instanceof Error ? error.message : '上传失败';
         if (shouldQueueAsOfflineTask(message)) {
-          await enqueuePendingFileUpload(file);
-          refreshPendingUploadCount();
-          setQueueNoticeMessage('当前离线，文件已加入待同步队列。');
-          setSelectedFile({
-            file,
-            name: file.name,
-            sizeLabel: formatFileSize(file.size),
-            status: 'queued',
-            errorMessage: null,
-          });
+          try {
+            await enqueuePendingFileUpload(file);
+            refreshPendingUploadCount();
+            setQueueNoticeMessage('当前离线，文件已加入待同步队列。');
+            setSelectedFile({ file, name: file.name, sizeLabel: formatFileSize(file.size), status: 'queued', errorMessage: null });
+          } catch (queueError) {
+            setSelectedFile({ file, name: file.name, sizeLabel: formatFileSize(file.size), status: 'failed', errorMessage: queueError instanceof Error ? queueError.message : '本机保存失败，请重新选择文件' });
+          }
         } else {
           setSelectedFile({
             file,
@@ -1773,14 +1804,15 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     } catch (error) {
       const message = error instanceof Error ? error.message : '文本保存失败';
       if (shouldQueueAsOfflineTask(message)) {
-        enqueuePendingTextDraft({
-          title: deriveTextDocumentTitle(normalized),
-          raw_content: normalized,
-        });
-        refreshPendingUploadCount();
-        setQueueNoticeMessage('当前离线，文本速记已加入待同步队列。');
-        setFabPanel(null);
-        setTextDraft('');
+        try {
+          enqueuePendingTextDraft({ title: deriveTextDocumentTitle(normalized), raw_content: normalized });
+          refreshPendingUploadCount();
+          setQueueNoticeMessage('当前离线，文本速记已加入待同步队列。');
+          setFabPanel(null);
+          setTextDraft('');
+        } catch (queueError) {
+          setTextErrorMessage(queueError instanceof Error ? queueError.message : '本机保存失败，请保留输入内容后重试');
+        }
       } else {
         setTextErrorMessage(explainDocumentsError(message));
       }
@@ -1836,26 +1868,27 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       if (!hasRecordedVoice && shouldQueueAsOfflineTask(message)) {
         const title = `语音速记 ${new Date().toLocaleString('zh-CN', { hour12: false })}`;
         const rawContent = `【语音速记】\n录制时长：${getCurrentRecordedSeconds()} 秒\n\n${normalized}`;
-        enqueuePendingTextDraft({
-          title,
-          raw_content: rawContent,
-        });
-        refreshPendingUploadCount();
-        setQueueNoticeMessage('当前离线，语音速记已加入待同步队列。');
-        closeVoicePanel();
+        try {
+          enqueuePendingTextDraft({ title, raw_content: rawContent });
+          refreshPendingUploadCount();
+          setQueueNoticeMessage('当前离线，语音速记已加入待同步队列。');
+          closeVoicePanel();
+        } catch (queueError) {
+          setVoiceErrorMessage(queueError instanceof Error ? queueError.message : '本机保存失败，请保留输入内容后重试');
+        }
       } else if (hasRecordedVoice && shouldQueueAsOfflineTask(message)) {
         const voiceFile = await flushRecordedVoiceFile();
         if (!voiceFile) {
           setVoiceErrorMessage('当前离线，录音副本生成失败，请重新录制后再试。');
         } else {
-          await enqueuePendingVoiceUpload({
-            file: voiceFile,
-            durationSec: getCurrentRecordedSeconds(),
-            note: normalized,
-          });
-          refreshPendingUploadCount();
-          setQueueNoticeMessage('当前离线，语音录音已加入待同步队列，联网后会自动上传并转写。');
-          closeVoicePanel();
+          try {
+            await enqueuePendingVoiceUpload({ file: voiceFile, durationSec: getCurrentRecordedSeconds(), note: normalized });
+            refreshPendingUploadCount();
+            setQueueNoticeMessage('当前离线，语音录音已加入待同步队列，联网后会自动上传并转写。');
+            closeVoicePanel();
+          } catch (queueError) {
+            setVoiceErrorMessage(queueError instanceof Error ? queueError.message : '录音暂未保存，请重试');
+          }
         }
       } else {
         setVoiceErrorMessage(explainDocumentsError(message));
@@ -1898,11 +1931,15 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     } catch (error) {
       const message = error instanceof Error ? error.message : '链接导入失败';
       if (shouldQueueLinkImportAsOfflineTask(message)) {
-        enqueuePendingLinkImport({ url: normalized });
-        refreshPendingUploadCount();
-        setQueueNoticeMessage('当前离线，网页导入已加入待同步队列。');
-        setFabPanel(null);
-        setLinkUrl('');
+        try {
+          enqueuePendingLinkImport({ url: normalized });
+          refreshPendingUploadCount();
+          setQueueNoticeMessage('当前离线，网页导入已加入待同步队列。');
+          setFabPanel(null);
+          setLinkUrl('');
+        } catch (queueError) {
+          setLinkErrorMessage(queueError instanceof Error ? queueError.message : '本机保存失败，请保留链接后重试');
+        }
       } else {
         setLinkErrorMessage(explainLinkImportError(message));
       }
@@ -1929,27 +1966,19 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       return;
     }
     const matched = useAppStore.getState().documents.find((item) => item.id === docId) || null;
-    if (!matched) {
-      setSelectedFile((current) =>
-        current && current.docId === docId
-          ? { ...current, ragWarningMessage: '文档已解析完成，但列表同步较慢，请刷新后再打开。' }
-          : current,
-      );
-      return;
-    }
-    const blockReason = getDocumentReadBlockReason(matched);
+    const blockReason = matched ? getDocumentReadBlockReason(matched) : null;
     if (blockReason) {
       setSelectedFile((current) =>
         current && current.docId === docId ? { ...current, ragWarningMessage: blockReason } : current,
       );
       return;
     }
-    const detailedDocument = await ensureDocumentDetail(matched);
+    const detailedDocument = await ensureDocumentDetail(docId);
     if (!detailedDocument) {
       const latestReason = getDocumentReadBlockReason(useAppStore.getState().findDocumentById(docId));
       setSelectedFile((current) =>
         current && current.docId === docId
-          ? { ...current, ragWarningMessage: latestReason || '文档正文暂未同步完成，请稍后刷新后再打开。' }
+          ? { ...current, errorMessage: latestReason || '文档正文暂未同步完成，请稍后重试。' }
           : current,
       );
       return;
@@ -1965,6 +1994,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   const canRestoreVectors = canAttemptAutoNetwork();
   const hiddenDocumentIdSet = new Set(hiddenDocumentIds);
   const visibleDocuments = documents.filter((document) => !hiddenDocumentIdSet.has(document.id));
+  const searchMatches = searchDocuments(visibleDocuments, searchQuery);
   const filteredDocuments = filterDocumentsByActiveCategory(visibleDocuments, activeCategory);
   const continueReadingDoc =
     continueReadingEntry &&
@@ -2059,7 +2089,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索你的第二大脑或向 AI 提问..."
+                  placeholder="搜索文档标题和已同步内容..."
                   className={`w-full h-full rounded-2xl pl-11 pr-11 text-[14px] outline-none shadow-[0_8px_30px_rgba(0,0,0,0.08)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E] text-gray-100 placeholder:text-gray-600' : 'bg-white text-gray-900 placeholder:text-gray-300'}`}
                 />
                 <button 
@@ -2083,16 +2113,14 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                     className={`absolute top-14 left-0 right-0 backdrop-blur-xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.1)] border p-4 flex flex-col gap-5 transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
                   >
                     <div>
-                      <h3 className={`text-[10px] font-bold uppercase tracking-widest mb-2 px-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>相关文档</h3>
-                      <div className={`px-2 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}>端侧大模型部署白皮书</div>
-                    </div>
-                    <div>
-                      <h3 className={`text-[10px] font-bold uppercase tracking-widest mb-2 px-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>历史笔记</h3>
-                      <div className={`px-2 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}>关于异构计算的思考</div>
-                    </div>
-                    <div>
-                      <h3 className="text-[10px] font-bold text-gradient-ai uppercase tracking-widest mb-2 px-2 flex items-center gap-1"><Sparkles className="w-3 h-3 text-[#6B46C1]"/> AI 智能图谱</h3>
-                      <div onClick={() => onNavigate('tree')} className={`px-2 py-2 rounded-lg text-[13px] cursor-pointer transition-colors ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}>生成 "大模型" 知识图谱</div>
+                      <h3 className={`text-[10px] font-bold uppercase tracking-widest mb-2 px-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>匹配的文档</h3>
+                      {searchMatches.length === 0 ? (
+                        <p className="px-2 py-2 text-xs text-gray-500">没有找到已同步的匹配文档</p>
+                      ) : searchMatches.map((item) => (
+                        <button key={item.id} type="button" onClick={() => void openDocumentById(item.id)} className={`w-full px-2 py-2 rounded-lg text-left text-[13px] ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}>
+                          {item.title}
+                        </button>
+                      ))}
                     </div>
                   </motion.div>
                 )}
@@ -2688,6 +2716,18 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                       onAction={() => setSelectedFile(null)}
                     />
                   </div>
+                ) : selectedFile.status === 'ready' && selectedFile.errorMessage ? (
+                  <div className="w-full mb-5">
+                    <StatusCard
+                      isDarkMode={isDarkMode}
+                      tone="accent"
+                      icon={<AlertCircle className="w-4 h-4" />}
+                      title="文档解析完成，正文暂未同步"
+                      description={selectedFile.errorMessage}
+                      actionLabel="重试打开"
+                      onAction={handleOpenSelectedFileDocument}
+                    />
+                  </div>
                 ) : selectedFile.ragWarningMessage ? (
                   <div className="w-full mb-5">
                     <StatusCard
@@ -2704,6 +2744,10 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                       onAction={handleOpenSelectedFileDocument}
                     />
                   </div>
+                ) : selectedFile.status === 'ready' ? (
+                  <button onClick={handleOpenSelectedFileDocument} className="w-full py-3.5 rounded-2xl bg-[#2C2C2E] text-white dark:bg-[#E5E5EA] dark:text-[#1C1C1E]">
+                    进入阅读器
+                  </button>
                 ) : (
                   <button
                     disabled

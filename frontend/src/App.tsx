@@ -44,6 +44,7 @@ export default function App() {
     setDrawerOpen,
     isDrawerOpen,
     pausePlayback,
+    setAudioError,
     currentAudioKind,
     setCurrentReadingDocument,
     ensureDocumentDetail,
@@ -70,12 +71,17 @@ export default function App() {
   useEffect(() => {
     if (audioRef.current) {
       if (isPlaying) {
-        audioRef.current.play().catch(console.error);
+        const playingUrl = audioUrl;
+        audioRef.current.play().catch(() => {
+          if (useAppStore.getState().audioUrl === playingUrl) {
+            setAudioError('音频播放失败，请检查网络或重新下载后重试');
+          }
+        });
       } else {
         audioRef.current.pause();
       }
     }
-  }, [isPlaying, audioUrl]);
+  }, [isPlaying, audioUrl, setAudioError]);
 
   useEffect(() => {
     if (audioRef.current) {
@@ -287,6 +293,7 @@ export default function App() {
           onEnded={handleAudioEnded}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
+          onError={() => setAudioError('音频文件无法播放，请检查网络或重新下载后重试')}
           className="hidden"
         />
       )}

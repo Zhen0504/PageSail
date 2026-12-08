@@ -184,6 +184,14 @@ export const removeReaderAnnotation = (annotationId: string): void => {
   });
 };
 
+export const removeReaderAnnotationsByDoc = (docId: string): void => {
+  const state = readState();
+  writeState({
+    deviceUuid: state.deviceUuid,
+    annotations: state.annotations.filter((item) => item.docId !== docId),
+  });
+};
+
 export const countReaderAnnotations = (docId?: string): number => {
   const annotations = readState().annotations;
   if (!docId) {

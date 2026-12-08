@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import { withPersistentIdempotency } from './idempotency';
 import type {
   DocumentPodcastGeneratePayload,
   DocumentPodcastItem,
@@ -13,10 +14,12 @@ export const generateDocumentPodcast = (
   docId: string,
   payload: DocumentPodcastGeneratePayload = {},
 ) =>
-  apiFetch<DocumentPodcastItem>(`/api/v1/documents/${docId}/podcast/generate`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
+  withPersistentIdempotency('podcast', `${docId}:${JSON.stringify(payload)}`, (key) =>
+    apiFetch<DocumentPodcastItem>(`/api/v1/documents/${docId}/podcast/generate`, {
+      method: 'POST',
+      headers: { 'X-Idempotency-Key': key },
+      body: JSON.stringify(payload),
+    }));
 
 export const updateDocumentPodcastProgress = (
   docId: string,

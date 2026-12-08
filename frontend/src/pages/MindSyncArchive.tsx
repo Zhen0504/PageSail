@@ -22,7 +22,8 @@ import type { MindSyncArchiveItem } from '../types/mindSync';
 import type { TranscriptItem } from '../store/useAppStore';
 import StatusCard from '../components/StatusCard';
 import { isMindSyncArchiveRead, markMindSyncArchiveRead } from '../offline/mindSyncReadState';
-import { reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
+import { finishMindSyncAutoCheck, reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
+import { shouldPollMindSyncArchives } from '../lib/mindSyncPolling';
 
 const buildFallbackTranscript = (theme: string): TranscriptItem[] => [
   {
@@ -249,6 +250,7 @@ export default function MindSyncArchive({
     }
     try {
       const result = await autoTriggerMindSyncIfNeeded();
+      finishMindSyncAutoCheck(true);
       if (result.status !== 'triggered' || !result.archive) {
         console.debug('[MindSync] Auto-trigger skipped', result.reason);
         return;
@@ -260,6 +262,7 @@ export default function MindSyncArchive({
       setNextOffset((prev) => prev + 1);
       setHasMore(true);
     } catch (error) {
+      finishMindSyncAutoCheck(false);
       console.debug('[MindSync] Auto-trigger check skipped', error);
     }
   }, []);
@@ -301,7 +304,7 @@ export default function MindSyncArchive({
   }, [loadInitialArchives, runAutoMindSyncCheck]);
 
   useEffect(() => {
-    if (archives.length === 0 || archives.every((item) => item.status === 'ready')) {
+    if (!shouldPollMindSyncArchives(archives)) {
       setIsPolling(false);
       return;
     }

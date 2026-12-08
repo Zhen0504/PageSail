@@ -8,6 +8,7 @@ import {
   isReaderAnnotationLimitReached,
   listReaderAnnotationsByDoc,
   removeReaderAnnotation,
+  removeReaderAnnotationsByDoc,
 } from './readerAnnotations';
 
 const createLocalStorageMock = () => {
@@ -108,6 +109,14 @@ test('删除批注后刷新读取不再存在', () => {
   assert.ok(created);
   removeReaderAnnotation(created.id);
   assert.deepEqual(listReaderAnnotationsByDoc('doc-1'), []);
+});
+
+test('permanent document deletion removes only that document annotations', () => {
+  addReaderAnnotation({ docId: 'doc-1', paragraphIndex: 0, kind: 'note', note: 'delete me' });
+  addReaderAnnotation({ docId: 'doc-2', paragraphIndex: 0, kind: 'note', note: 'keep me' });
+  removeReaderAnnotationsByDoc('doc-1');
+  assert.equal(countReaderAnnotations('doc-1'), 0);
+  assert.equal(countReaderAnnotations('doc-2'), 1);
 });
 
 test('列表按段落序排序且损坏数据被过滤', () => {

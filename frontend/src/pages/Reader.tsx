@@ -47,7 +47,6 @@ import {
 import { ensureLocalVectorStoreHydrated, getLocalVectorChunkCount, markVectorDocAccessed } from '../offline/vectorStore';
 import { upsertReadingProgress } from '../offline/readingProgress';
 import { askReaderQaLocalFirst } from '../api/readerQa';
-import { BlueLmModerationError } from '../native/blueLm';
 import {
   fetchLatestDocumentPodcast,
   generateDocumentPodcast,
@@ -1313,7 +1312,6 @@ export default function Reader({
   const [qaQuestion, setQaQuestion] = useState('');
   const [qaLoading, setQaLoading] = useState(false);
   const [qaError, setQaError] = useState<string | null>(null);
-  const [qaErrorKind, setQaErrorKind] = useState<'general' | 'moderation'>('general');
   const [qaStreamingItem, setQaStreamingItem] = useState<ReaderQaHistoryItem | null>(null);
   const [ragFeedbackByParagraphId, setRagFeedbackByParagraphId] = useState<Record<string, RagUserFeedbackValue>>({});
   const [qaFeedbackById, setQaFeedbackById] = useState<Record<string, RagUserFeedbackValue>>({});
@@ -3180,18 +3178,15 @@ export default function Reader({
     const actionMode = options?.actionMode ?? 'freeform';
     const question = (options?.questionOverride ?? qaQuestion).trim();
     if (!question) {
-      setQaErrorKind('general');
       setQaError('请输入问题后再提问');
       return;
     }
     if (!currentReadingDocument?.id) {
-      setQaErrorKind('general');
       setQaError('当前文档不可用，暂时无法发起问答');
       return;
     }
 
     setQaLoading(true);
-    setQaErrorKind('general');
     setQaError(null);
     setReaderQaOpen(true);
     const streamingId = `${Date.now()}`;
@@ -3292,7 +3287,6 @@ export default function Reader({
       setQaQuestion('');
       setQaStreamingItem(null);
     } catch (error) {
-      setQaErrorKind(error instanceof BlueLmModerationError ? 'moderation' : 'general');
       setQaError(error instanceof Error ? error.message : '问答请求失败，请稍后重试');
       setQaStreamingItem(null);
     } finally {
@@ -4151,27 +4145,9 @@ export default function Reader({
                   </button>
                 </div>
                 {qaError && (
-                  qaErrorKind === 'moderation' ? (
-                    <div
-                      role="alert"
-                      className={cn(
-                        "flex items-start gap-2 rounded-lg border px-3 py-2",
-                        isDarkMode
-                          ? "border-rose-300/25 bg-rose-400/10 text-rose-100"
-                          : "border-rose-200 bg-rose-50 text-rose-800",
-                      )}
-                    >
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <div>
-                        <p className="text-xs font-semibold">端侧文本安全审核已拦截</p>
-                        <p className="mt-0.5 text-[11px] leading-5">{qaError}</p>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className={cn("text-[11px]", isDarkMode ? "text-[#D8A9AF]" : "text-[#A24F5A]")}>
-                      {qaError}
-                    </p>
-                  )
+                  <p className={cn("text-[11px]", isDarkMode ? "text-[#D8A9AF]" : "text-[#A24F5A]")} role="alert">
+                    {qaError}
+                  </p>
                 )}
                 {renderRagTraceSummary()}
               </div>
