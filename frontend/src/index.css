@@ -444,15 +444,22 @@ body {
     background-image: radial-gradient(ellipse 38vw 36vh at 24% 4%,#636cb55c,transparent),
       radial-gradient(ellipse 32vw 36vh at 96% 48vh,#467cb65e,transparent);
   }
-  #root, .tablet-sidebar { transition: background-color 220ms ease, color 220ms ease; }
-  .page-content > .transition-colors { transition-duration: 220ms; }
+  #root { --tablet-theme-duration: 220ms; }
+  #root, .tablet-sidebar, .tablet-sidebar button, .tablet-sidebar .theme-track, .tablet-sidebar .theme-track > span {
+    transition: background-color var(--tablet-theme-duration) ease, color var(--tablet-theme-duration) ease;
+  }
+  .page-content > .transition-colors {
+    transition-duration: var(--tablet-theme-duration);
+    transition-timing-function: ease;
+  }
 }
 @media (min-width: 700px) and (orientation: portrait) {
   .phone-drawer { display: none; }
   .tablet-sidebar {
     display: flex; z-index: 81; width: min(300px,82vw); inset: 16px auto 16px 16px;
     visibility: hidden; transform: translateX(calc(-100% - 24px));
-    transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s linear 220ms, background-color 220ms ease;
+    transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s linear 220ms,
+      background-color var(--tablet-theme-duration) ease, color var(--tablet-theme-duration) ease;
   }
   .tablet-sidebar[data-open=true] { visibility: visible; transform: none; transition-delay: 0s; }
   .tablet-drawer-shade {
@@ -464,16 +471,9 @@ body {
 }
 @media (min-width: 1000px) and (orientation: landscape) {
   /* The canvas continues behind the sidebar and across the content gutter. */
-  #root:has(> .tablet-sidebar) { transition: background-color 460ms ease-in-out; }
   .tablet-sidebar + .page-content > .min-h-screen { background-color: transparent; }
-  .tablet-sidebar {
-    background-color: #fff;
-    transition: background-color 620ms ease-in-out, color 460ms ease-in-out;
-  }
+  .tablet-sidebar { background-color: #fff; }
   .dark .tablet-sidebar { background-color: #1c1c1e; }
-  .tablet-sidebar button, .tablet-sidebar .theme-track, .tablet-sidebar .theme-track > span {
-    transition: background-color 460ms ease-in-out, color 460ms ease-in-out;
-  }
   .section-header { position: relative; background: transparent; backdrop-filter: none; border: 0; justify-content: flex-start; padding: 32px 24px 4px; max-width: 1100px; margin-inline: auto; }
   .section-header > .text-center { text-align: left; }
   .section-header h1 { font-size: 28px; line-height: 1.2; color: #17181b; }
@@ -500,7 +500,6 @@ body {
   .tablet-sidebar, .tablet-drawer-shade { transition-duration: 0s; transition-delay: 0s; }
 }
 
-@media (min-width: 1000px) and (orientation: landscape) and (prefers-reduced-motion: reduce) {
-  #root:has(> .tablet-sidebar), .tablet-sidebar, .tablet-sidebar button,
-  .tablet-sidebar .theme-track, .tablet-sidebar .theme-track > span { transition-duration: 0s; }
+@media (min-width: 700px) and (prefers-reduced-motion: reduce) {
+  #root { --tablet-theme-duration: 0s; }
 }
