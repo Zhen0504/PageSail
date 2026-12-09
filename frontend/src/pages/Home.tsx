@@ -87,7 +87,7 @@ import type { MindSyncArchiveItem } from '../types/mindSync';
 import { finishMindSyncAutoCheck, reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
 import { isMindSyncArchiveRead } from '../offline/mindSyncReadState';
 
-type UploadStage = 'idle' | 'uploading' | 'queued' | 'processing' | 'ready' | 'failed';
+type UploadStage = 'idle' | 'uploading' | 'queued' | 'processing' | 'ready' | 'failed' | 'status_unavailable';
 
 type SelectedFileState = {
   file: File;
@@ -1514,7 +1514,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
         retryCount += 1;
         if (retryCount >= 5) {
           setSelectedFile(current => current?.taskId === selectedFile.taskId
-            ? { ...current, status: 'failed', errorMessage: '暂时无法读取任务状态。可稍后在文档库刷新查看解析结果。' }
+            ? { ...current, status: 'status_unavailable', errorMessage: '暂时无法读取任务状态。请检查网络后重试。' }
             : current);
           return;
         }
@@ -2717,6 +2717,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                   {selectedFile.status === 'processing' && '解析中'}
                   {selectedFile.status === 'ready' && '解析完成'}
                   {selectedFile.status === 'failed' && '解析失败'}
+                  {selectedFile.status === 'status_unavailable' && '任务状态未知'}
                 </div>
 
                 {selectedFile.status !== 'ready' && selectedFile.errorMessage ? (
@@ -2725,10 +2726,12 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                       isDarkMode={isDarkMode}
                       tone="danger"
                       icon={<AlertCircle className={cn("w-4 h-4", isDarkMode ? "text-red-300" : "text-red-600")} />}
-                      title="文件解析失败"
+                      title={selectedFile.status === 'status_unavailable' ? '任务状态查询暂停' : '文件解析失败'}
                       description={selectedFile.errorMessage}
-                      actionLabel="重新选择文件"
-                      onAction={() => setSelectedFile(null)}
+                      actionLabel={selectedFile.status === 'status_unavailable' ? '重新查询' : '重新选择文件'}
+                      onAction={() => setSelectedFile(current => current?.status === 'status_unavailable'
+                        ? { ...current, status: 'processing', errorMessage: null }
+                        : null)}
                     />
                   </div>
                 ) : selectedFile.status === 'ready' && selectedFile.errorMessage ? (

@@ -262,6 +262,7 @@ body {
 
 @media (min-width: 700px) and (min-height: 480px), (min-width: 1000px) and (orientation: landscape) {
   #root { max-width: none; box-shadow: none; }
+  .dark #root { background-color: var(--color-bg-night); }
   .tablet-home { padding-inline: clamp(24px, 3vw, 44px); }
   .library-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
   .library-grid > * { min-width: 0; margin-block: 0; }
