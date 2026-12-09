@@ -18,7 +18,7 @@ export function TabletSidebar({ view, navigate, about }: {
   const current = view === 'restore' || view === 'audio-resources' ? 'resources' : view;
   const closeDrawer = () => setDrawerOpen(false);
   return <>
-    {isDrawerOpen && <button className="tablet-drawer-shade" aria-label="关闭抽屉" onClick={closeDrawer} />}
+    <button data-open={isDrawerOpen} tabIndex={-1} className="tablet-drawer-shade" aria-label="关闭抽屉" onClick={closeDrawer} />
     <aside data-open={isDrawerOpen} className="tablet-sidebar" data-collapsed={collapsed && !isDrawerOpen} aria-label="主导航">
     <button aria-expanded={!collapsed} aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} onClick={() => isDrawerOpen ? closeDrawer() : setCollapsed(!collapsed)}>
       {(!collapsed || isDrawerOpen) && <><Aperture size={24}/><span className="nav-brand">知境<small>PageSail</small></span></>}<PanelLeft size={20}/>

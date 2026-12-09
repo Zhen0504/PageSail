@@ -398,7 +398,7 @@ body {
   div:has(> .graph-overlay) > .react-flow { max-height: 52dvh; }
 }
 
-.search-greeting, .tablet-drawer-shade { display: none; }
+.tablet-drawer-shade { display: none; }
 .restore-layout { padding: 24px 20px; }
 .create-menu { min-width: 196px; }
 .create-menu button { white-space: nowrap; }
@@ -431,26 +431,38 @@ body {
   .voice-screen > :not(button) { flex-shrink: 0; }
   .voice-screen > .font-mono { position: relative; z-index: 1; font-variant-numeric: tabular-nums; }
   .voice-orb { width: clamp(112px,23dvh,186px); height: clamp(112px,23dvh,186px); }
-  .voice-orb > :first-child { background: #ae9dcc55; filter: blur(9px); scale: .8; }
-  .voice-orb > :nth-child(2) { background: #ba9be070; filter: blur(5px); scale: .85; }
   .voice-orb > :last-child { width: 44%; height: 44%; background: #ddccef55; }
   .voice-screen > div:last-child { position: static; }
   .voice-screen textarea { height: clamp(48px,8dvh,80px); }
   .archive-view > .pointer-events-none { display: none; }
-  .archive-view { background-image: radial-gradient(ellipse 260px 200px at 0 0,#a78bfa25,transparent),radial-gradient(ellipse 280px 240px at 100% 24%,#93c5fd22,transparent); }
-  .dark .archive-view { background-image: radial-gradient(ellipse 260px 200px at 0 0,#72559725,transparent),radial-gradient(ellipse 280px 240px at 100% 24%,#45699222,transparent); }
+  .archive-view { background-color: transparent; }
+  #root:has(.archive-view) {
+    background-image: radial-gradient(ellipse 38vw 36vh at 24% 4%,#98a3ef55,transparent),
+      radial-gradient(ellipse 32vw 36vh at 96% 48vh,#83b8ef58,transparent);
+  }
+  .dark #root:has(.archive-view) {
+    background-image: radial-gradient(ellipse 38vw 36vh at 24% 4%,#636cb55c,transparent),
+      radial-gradient(ellipse 32vw 36vh at 96% 48vh,#467cb65e,transparent);
+  }
+  #root, .tablet-sidebar { transition: background-color 220ms ease, color 220ms ease; }
+  .page-content > .transition-colors { transition-duration: 220ms; }
 }
 @media (min-width: 700px) and (orientation: portrait) {
   .phone-drawer { display: none; }
-  .tablet-sidebar:not([data-open=true]) { display: none; }
-  .tablet-sidebar[data-open=true] { display: flex; z-index: 81; width: min(300px,82vw); inset: 16px auto 16px 16px; }
-  .tablet-drawer-shade { display: block; position: fixed; inset: 0; z-index: 80; background: #1c18243b; backdrop-filter: blur(12px); }
-  .tablet-sidebar[data-open=true] ~ .page-content { filter: blur(7px); pointer-events: none; }
+  .tablet-sidebar {
+    display: flex; z-index: 81; width: min(300px,82vw); inset: 16px auto 16px 16px;
+    visibility: hidden; transform: translateX(calc(-100% - 24px));
+    transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s linear 220ms, background-color 220ms ease;
+  }
+  .tablet-sidebar[data-open=true] { visibility: visible; transform: none; transition-delay: 0s; }
+  .tablet-drawer-shade {
+    display: block; position: fixed; inset: 0; z-index: 80; background: #1c182450;
+    backdrop-filter: blur(14px); opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 200ms ease, visibility 0s linear 200ms;
+  }
+  .tablet-drawer-shade[data-open=true] { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
 }
 @media (min-width: 1000px) and (orientation: landscape) {
-  .search-greeting { display: block; font-size: 24px; font-weight: 500; max-width: 54%; }
-  .search-greeting span { display: block; }
-  .dark .search-greeting { color: #f3f4f6; }
   .section-header { position: relative; background: transparent; backdrop-filter: none; border: 0; justify-content: flex-start; padding: 32px 24px 4px; max-width: 1100px; margin-inline: auto; }
   .section-header > .text-center { text-align: left; }
   .section-header h1 { font-size: 28px; line-height: 1.2; color: #17181b; }
@@ -460,4 +472,19 @@ body {
   .section-back > button { display: flex; align-items: center; gap: 4px; }
   .section-back > button::after { content: '资源管理'; font-size: 14px; }
   .archive-view .section-header { width: 100%; }
+}
+
+.voice-wave {
+  position: absolute; inset: 5%; border-radius: 50%;
+  background: radial-gradient(circle,transparent 28%,#a996c947 44%,#b6a1dc7a 57%,transparent 72%);
+  animation: voice-swell 3.2s ease-in-out infinite alternate;
+}
+.voice-wave-inner { inset: 14%; animation-delay: -1.4s; }
+@keyframes voice-swell {
+  from { transform: scale(.76); opacity: .55; }
+  to { transform: scale(1.06); opacity: .95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-wave { animation: none; }
+  .tablet-sidebar, .tablet-drawer-shade { transition-duration: 0s; transition-delay: 0s; }
 }

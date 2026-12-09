@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, startTransition, lazy, Suspense } from 'react';
 import { TabletSidebar } from './components/TabletSidebar';
 import { AboutDialog } from './components/AboutDialog';
 import Home from './pages/Home';
@@ -177,13 +177,13 @@ export default function App() {
       }
     }
 
-    setCurrentView(nextView);
+    startTransition(() => setCurrentView(nextView));
   }, []);
 
   const backToTarget = useCallback((from: AppView, target: AppView, reason: 'history' | 'button' | 'fallback') => {
     return runTransition(async () => {
       await applyNavigationTransition({ from, to: target, reason });
-      setCurrentView(target);
+      startTransition(() => setCurrentView(target));
       if (typeof window !== 'undefined' && reason !== 'history') {
         if (isHomeView(target)) {
           window.history.replaceState(getRootNavState(), '');

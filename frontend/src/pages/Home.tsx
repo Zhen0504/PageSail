@@ -2059,15 +2059,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     >
       {/* Header with Fluid Search */}
       <header className="relative flex justify-between items-center mb-8 h-10">
-        {isSearchExpanded && <h1 className="search-greeting">{homeGreeting.title}，<span className="home-quote">{homeGreeting.quote}</span></h1>}
-        <AnimatePresence mode="wait">
           {!isSearchExpanded ? (
-            <motion.div 
-              key="greeting"
-              initial={{ opacity: 0, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, filter: 'blur(4px)' }}
-              transition={{ duration: 0.3 }}
+            <div
               className="flex items-center gap-3"
             >
               <button 
@@ -2080,19 +2073,12 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                 {homeGreeting.title}，<br/>
                 <span className="home-quote text-[18px] leading-6">{homeGreeting.quote}</span>
               </h1>
-            </motion.div>
+            </div>
           ) : (
-            <motion.div 
-              key="search"
-              initial={{ opacity: 0, width: 40 }}
-              animate={{ opacity: 1, width: '100%' }}
-              exit={{ opacity: 0, width: 40 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="library-search absolute right-0 z-20 flex items-center h-12"
-            >
+            <div className="library-search absolute right-0 z-20 flex h-12 w-full items-center">
               <div className="relative w-full h-full flex items-center">
                 <Search className="absolute left-4 w-4 h-4 text-gray-400" />
-                <input 
+                <input
                   autoFocus
                   type="text"
                   value={searchQuery}
@@ -2133,9 +2119,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                   </motion.div>
                 )}
               </AnimatePresence>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
 
         {!isSearchExpanded && (
           <motion.button 
@@ -2820,16 +2805,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
 
             {/* Dynamic Ripple / Orb */}
             <div className="voice-orb relative flex items-center justify-center w-64 h-64">
-              <motion.div 
-                animate={{ scale: [1, 1.5, 1], opacity: [0.3, 0, 0.3] }}
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute inset-0 rounded-full bg-white/10 blur-xl"
-              />
-              <motion.div 
-                animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.2, 0.5] }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut", delay: 0.2 }}
-                className="absolute inset-4 rounded-full bg-[#D6BCFA]/20 blur-md"
-              />
+              <span aria-hidden="true" className="voice-wave" />
+              <span aria-hidden="true" className="voice-wave voice-wave-inner" />
               <div className="relative w-24 h-24 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 shadow-[0_0_30px_rgba(255,255,255,0.05)] flex items-center justify-center">
                 <Mic className="w-8 h-8 text-white" />
               </div>
