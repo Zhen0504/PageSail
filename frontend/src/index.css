@@ -532,10 +532,14 @@ body {
 .reader-bar button[data-reader-tool][aria-expanded=true] svg { color: #4263ab; }
 .dark .reader-bar button[data-reader-tool][aria-expanded=true] svg { color: #adbeff; }
 .podcast-confirm {
-  background-image: radial-gradient(ellipse at 8% 0%,#98a3ef24,transparent 56%),radial-gradient(ellipse at 100% 48%,#83b8ef26,transparent 52%);
+  --podcast-spot-core: #98a3ef88;
+  --podcast-spot-edge: #83b8ef50;
+  background-image: radial-gradient(circle clamp(66px, 21vw, 88px) at calc(100% - 24px) 18px,
+    var(--podcast-spot-core) 0%, var(--podcast-spot-core) 16%, var(--podcast-spot-edge) 49%, transparent 100%);
 }
 .dark .podcast-confirm {
-  background-image: radial-gradient(ellipse at 8% 0%,#636cb532,transparent 56%),radial-gradient(ellipse at 100% 48%,#467cb630,transparent 52%);
+  --podcast-spot-core: #828cda80;
+  --podcast-spot-edge: #467cb658;
 }
 .home-greeting { transition: opacity 160ms ease; }
 .home-greeting[data-hidden=true] { opacity: 0; pointer-events: none; }
