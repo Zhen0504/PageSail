@@ -463,6 +463,17 @@ body {
   .tablet-drawer-shade[data-open=true] { visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s; }
 }
 @media (min-width: 1000px) and (orientation: landscape) {
+  /* The canvas continues behind the sidebar and across the content gutter. */
+  #root:has(> .tablet-sidebar) { transition: background-color 460ms ease-in-out; }
+  .tablet-sidebar + .page-content > .min-h-screen { background-color: transparent; }
+  .tablet-sidebar {
+    background-color: #fff;
+    transition: background-color 620ms ease-in-out, color 460ms ease-in-out;
+  }
+  .dark .tablet-sidebar { background-color: #1c1c1e; }
+  .tablet-sidebar button, .tablet-sidebar .theme-track, .tablet-sidebar .theme-track > span {
+    transition: background-color 460ms ease-in-out, color 460ms ease-in-out;
+  }
   .section-header { position: relative; background: transparent; backdrop-filter: none; border: 0; justify-content: flex-start; padding: 32px 24px 4px; max-width: 1100px; margin-inline: auto; }
   .section-header > .text-center { text-align: left; }
   .section-header h1 { font-size: 28px; line-height: 1.2; color: #17181b; }
@@ -477,9 +488,9 @@ body {
 .voice-wave {
   position: absolute; inset: 5%; border-radius: 50%;
   background: radial-gradient(circle,transparent 28%,#a996c947 44%,#b6a1dc7a 57%,transparent 72%);
-  animation: voice-swell 3.2s ease-in-out infinite alternate;
+  animation: voice-swell 2.8s ease-in-out infinite alternate;
 }
-.voice-wave-inner { inset: 14%; animation-delay: -1.4s; }
+.voice-wave-inner { inset: 14%; animation-delay: -1.225s; }
 @keyframes voice-swell {
   from { transform: scale(.76); opacity: .55; }
   to { transform: scale(1.06); opacity: .95; }
@@ -487,4 +498,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .voice-wave { animation: none; }
   .tablet-sidebar, .tablet-drawer-shade { transition-duration: 0s; transition-delay: 0s; }
+}
+
+@media (min-width: 1000px) and (orientation: landscape) and (prefers-reduced-motion: reduce) {
+  #root:has(> .tablet-sidebar), .tablet-sidebar, .tablet-sidebar button,
+  .tablet-sidebar .theme-track, .tablet-sidebar .theme-track > span { transition-duration: 0s; }
 }

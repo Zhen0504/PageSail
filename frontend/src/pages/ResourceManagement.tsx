@@ -317,7 +317,7 @@ export default function ResourceManagement({
           <div className="flex items-start gap-4">
             <div
               className={cn(
-                'flex h-12 w-12 items-center justify-center rounded-2xl',
+                'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl',
                 isDarkMode ? 'bg-[#2D1B4E]/38 text-[#D6BCFA]' : 'bg-[#F4F0FF] text-[#6B46C1]',
               )}
             >
