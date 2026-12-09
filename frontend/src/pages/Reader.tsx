@@ -1,3 +1,4 @@
+import { ReaderOutlineContents } from '../components/ReaderOutlineContents';
 import { memo, useState, useEffect, useMemo, useRef, useCallback, type CSSProperties, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
@@ -1259,7 +1260,15 @@ export default function Reader({
   } = useAppStore();
   const isDarkMode = theme === 'dark';
   const [isTypographyOpen, setIsTypographyOpen] = useState(false);
+  const insightTriggerRef = useRef<HTMLElement | null>(null);
   const [insightAnchor, setInsightAnchor] = useState<DOMRect | null>(null);
+  useEffect(() => {
+    if (!isInsightOpen) return;
+    const update = () => setInsightAnchor(insightTriggerRef.current?.getBoundingClientRect() ?? null);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [isInsightOpen]);
+
   const [isOutlineOpen, setIsOutlineOpen] = useState(() => window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches);
   const [sourceJumpNotice, setSourceJumpNotice] = useState<string | null>(null);
   const sourceJumpNoticeTimerRef = useRef<number | null>(null);
@@ -1481,7 +1490,12 @@ export default function Reader({
     if (!targetNode) {
       return false;
     }
-    targetNode.scrollIntoView({ behavior: 'smooth', block });
+    if (block === 'start') {
+      const headerBottom = document.querySelector('.reader-bar')?.getBoundingClientRect().bottom ?? 64;
+      window.scrollTo({ top: window.scrollY + targetNode.getBoundingClientRect().top - headerBottom - 12, behavior: 'smooth' });
+    } else {
+      targetNode.scrollIntoView({ behavior: 'smooth', block });
+    }
     setWormholeParagraphId(paragraphId);
     if (wormholeTimerRef.current) {
       window.clearTimeout(wormholeTimerRef.current);
@@ -1509,7 +1523,6 @@ export default function Reader({
   };
 
   const jumpToOutlineParagraph = (paragraphId: string) => {
-    setIsOutlineOpen(false);
     scrollToReaderParagraph(paragraphId);
   };
 
@@ -2696,6 +2709,7 @@ export default function Reader({
         <motion.span
           whileTap={{ scale: 0.98 }}
           onClick={(event) => {
+            insightTriggerRef.current = event.currentTarget;
             setInsightAnchor(event.currentTarget.getBoundingClientRect());
             openInsight({
               text: selectedHit.content,
@@ -3545,13 +3559,14 @@ export default function Reader({
         <span className={`text-sm font-medium truncate max-w-[200px] ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{readingTitle}</span>
         
         <div className="flex items-center gap-1 relative">
-          {outlineItems.length > 0 && (
+          {readingBlocks.length > 0 && (
             <button
               onClick={() => {
                 if (isReaderQaOpen) setReaderQaOpen(false);
                 setIsOutlineOpen(isReaderQaOpen || !isOutlineOpen);
                 setIsTypographyOpen(false);
               }}
+              aria-expanded={isOutlineOpen && !isReaderQaOpen}
               aria-label="文章目录"
               className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-gray-800/50' : 'hover:bg-gray-200/50'}`}
             >
@@ -3576,30 +3591,15 @@ export default function Reader({
 
           {/* Outline Popover */}
           <AnimatePresence>
-            {isOutlineOpen && !isReaderQaOpen && outlineItems.length > 0 && (
+            {isOutlineOpen && !isReaderQaOpen && readingBlocks.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 10, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
                 className={`reader-outline absolute top-14 right-0 w-72 max-h-[60vh] overflow-y-auto rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.15)] p-3 border backdrop-blur-2xl ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
               >
-                <div className={`px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.24em] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-                  文章目录
-                </div>
-                {outlineItems.map((item) => (
-                  <button
-                    key={item.paragraphId}
-                    onClick={() => jumpToOutlineParagraph(item.paragraphId)}
-                    className={`w-full rounded-xl px-2 py-2 text-left text-[13px] leading-5 transition-colors ${
-                      isDarkMode ? 'text-gray-300 hover:bg-white/5' : 'text-gray-700 hover:bg-black/5'
-                    }`}
-                    style={{ paddingLeft: `${8 + (item.level - 1) * 14}px` }}
-                  >
-                    <span className={item.level === 1 ? 'font-semibold' : item.level === 2 ? 'font-medium' : ''}>
-                      {item.title}
-                    </span>
-                  </button>
-                ))}
+                <ReaderOutlineContents key={renderDocumentKey} items={outlineItems} onJump={jumpToOutlineParagraph}
+                  activeId={activeParagraphId} blocks={readingBlocks} currentIndex={activeParagraphIndex} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -3836,6 +3836,7 @@ export default function Reader({
           ) : null}
         </div> : null}
       </main>
+      <div aria-hidden="true" className="reader-bottom-fade" />
 
       {renderRagDebugPanel()}
 
@@ -3953,13 +3954,13 @@ export default function Reader({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={closeInsight}
-              className="fixed inset-0 bg-black/20 z-[60] backdrop-blur-[2px]"
+              className="fixed inset-0 bg-black/20 z-[60]"
             />
             <motion.div 
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              transition={{ type: 'tween', duration: 0.23, ease: [0.2, 0.75, 0.25, 1] }}
               style={insightAnchor ? { '--insight-left': `${insightAnchor.right + 12}px`, '--insight-top': `${insightAnchor.top}px` } as CSSProperties : undefined}
               className={`reader-insight fixed bottom-0 left-0 right-0 max-w-[480px] mx-auto h-[55vh] backdrop-blur-2xl rounded-t-[32px] z-[61] shadow-[0_-10px_40px_rgba(0,0,0,0.08)] flex flex-col font-sans border transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-white/50'}`}
             >
@@ -4004,14 +4005,14 @@ export default function Reader({
         )}
       </AnimatePresence>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false}>
         {isReaderQaOpen ? (
           <motion.div
             key="reader-qa-expanded"
             initial={{ opacity: 0, x: -10, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: -8, y: 14, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 250, damping: 27, mass: 0.86 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
             style={{ transformOrigin: 'left bottom' }}
             className={cn(
               "reader-qa fixed left-5 right-5 bottom-5 z-[56] w-auto max-w-[456px] rounded-[24px] border backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)]",
@@ -4166,7 +4167,7 @@ export default function Reader({
             initial={{ opacity: 0, x: -8, y: 16, scale: 0.9 }}
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
             exit={{ opacity: 0, x: -6, y: 10, scale: 0.92 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 25, mass: 0.82 }}
+            transition={{ duration: 0.14, ease: 'easeOut' }}
             style={{ transformOrigin: 'left bottom' }}
             onClick={() => setReaderQaOpen(true)}
             className={cn(

@@ -525,3 +525,32 @@ body {
 @media (min-width: 700px) and (prefers-reduced-motion: reduce) {
   #root { --tablet-theme-duration: 0s; }
 }
+
+.reader-bar { background-color: #faf9f8; backdrop-filter: none; }
+.dark .reader-bar { background-color: #18181b; }
+.reader-bar button[aria-label="文章目录"][aria-expanded=true] { background: #e8edff; color: #4263ab; }
+.dark .reader-bar button[aria-label="文章目录"][aria-expanded=true] { background: #293450; color: #adbeff; }
+.reader-bar button[aria-label="文章目录"][aria-expanded=true] svg { color: inherit; }
+[data-rag-paragraph] { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
+.reader-outline { display: flex; flex-direction: column; overflow: hidden; }
+.reader-outline-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.outline-row { display: flex; align-items: center; }
+.outline-row button { padding: 6px; text-align: start; font-size: 13px; }
+.outline-row button:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; border-radius: 8px; }
+.outline-row button[aria-current] { background: #829eff24; color: #4568ad; }
+.dark .outline-row button[aria-current] { color: #b8c8ff; }
+.outline-progress { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid #8883; margin-top: 8px; padding: 10px 6px 0; font-size: 12px; }
+.outline-progress small { margin-inline-start: auto; }
+.outline-ring { width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(#8466d0 var(--read-percent),#9994 0); mask: radial-gradient(circle, transparent 48%, black 52%); }
+.outline-track { display: none; }
+.reader-bottom-fade { position: fixed; inset: auto 0 0; height: clamp(28px,5dvh,50px); pointer-events: none; z-index: 30;
+  background: linear-gradient(transparent,var(--color-bg-day)); backdrop-filter: blur(2px); mask-image: linear-gradient(transparent,black); }
+.dark .reader-bottom-fade { background: linear-gradient(transparent,var(--color-bg-night)); }
+.reader-insight, .reader-qa { backdrop-filter: none; background-color: #fafafa; }
+.dark .reader-insight, .dark .reader-qa { background-color: #1c1c20; }
+@media (min-width: 1000px) and (orientation: landscape) {
+  .reader-outline { max-height: calc(100dvh - 166px - env(safe-area-inset-bottom)); }
+  .outline-ring { display: none; }
+  .outline-track { display: block; flex-basis: 100%; height: 4px; background: #9994; border-radius: 4px; overflow: hidden; }
+  .outline-track i { display: block; width: var(--read-percent); height: 100%; background: #8466d0; }
+}
