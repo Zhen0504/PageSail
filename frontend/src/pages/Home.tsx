@@ -2065,9 +2065,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     >
       {/* Header with Fluid Search */}
       <header className="relative flex justify-between items-center mb-8 h-10">
-          {!isSearchExpanded ? (
             <div
-              className="flex items-center gap-3"
+              className="home-greeting flex items-center gap-3" data-hidden={isSearchExpanded} inert={isSearchExpanded}
             >
               <button 
                 onClick={() => setDrawerOpen(true)}
@@ -2080,7 +2079,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                 <span className="home-quote text-[18px] leading-6">{homeGreeting.quote}</span>
               </h1>
             </div>
-          ) : (
+          {isSearchExpanded && (
             <div className="library-search absolute right-0 z-20 flex h-12 w-full items-center">
               <div className="relative w-full h-full flex items-center">
                 <Search className="absolute left-4 w-4 h-4 text-gray-400" />

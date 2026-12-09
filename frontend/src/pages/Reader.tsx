@@ -3567,6 +3567,7 @@ export default function Reader({
                 setIsTypographyOpen(false);
               }}
               aria-expanded={isOutlineOpen && !isReaderQaOpen}
+              data-reader-tool
               aria-label="文章目录"
               className={`p-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-gray-800/50' : 'hover:bg-gray-200/50'}`}
             >
@@ -3574,6 +3575,9 @@ export default function Reader({
             </button>
           )}
           <button
+            aria-label="阅读排版"
+            aria-expanded={isTypographyOpen}
+            data-reader-tool
             onClick={() => {
               setIsTypographyOpen(!isTypographyOpen);
               setIsOutlineOpen(false);
@@ -4244,20 +4248,12 @@ export default function Reader({
               exit={{ opacity: 0, y: 16, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 220, damping: 24 }}
               className={cn(
-                "fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[71] w-[86%] max-w-[420px] rounded-3xl border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.22)] backdrop-blur-2xl",
+                "podcast-confirm fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[71] w-[86%] max-w-[420px] rounded-3xl border p-6 shadow-[0_24px_64px_rgba(0,0,0,0.22)] backdrop-blur-2xl",
                 isDarkMode
-                  ? "bg-[#1C1C1E]/92 border-white/10"
-                  : "bg-white/92 border-[#6B46C1]/18",
+                  ? "bg-[#1C1C1E] border-white/10"
+                  : "bg-white border-[#6B46C1]/18",
               )}
             >
-              <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-                <div
-                  className={cn(
-                    "absolute -top-14 -right-16 h-40 w-40 rounded-full blur-3xl opacity-35",
-                    isDarkMode ? "bg-[#6B46C1]/45" : "bg-[#6B46C1]/25",
-                  )}
-                />
-              </div>
               <div className="relative">
                 <div className="mb-4 flex items-center gap-2 text-[#6B46C1]">
                   <Sparkles className="h-4 w-4" />

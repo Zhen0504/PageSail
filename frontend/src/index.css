@@ -528,9 +528,18 @@ body {
 
 .reader-bar { background-color: #faf9f8; backdrop-filter: none; }
 .dark .reader-bar { background-color: #18181b; }
-.reader-bar button[aria-label="文章目录"][aria-expanded=true] { background: #e8edff; color: #4263ab; }
-.dark .reader-bar button[aria-label="文章目录"][aria-expanded=true] { background: #293450; color: #adbeff; }
-.reader-bar button[aria-label="文章目录"][aria-expanded=true] svg { color: inherit; }
+.reader-bar button[data-reader-tool] { background-color: transparent; }
+.reader-bar button[data-reader-tool][aria-expanded=true] svg { color: #4263ab; }
+.dark .reader-bar button[data-reader-tool][aria-expanded=true] svg { color: #adbeff; }
+.podcast-confirm {
+  background-image: radial-gradient(ellipse at 8% 0%,#98a3ef24,transparent 56%),radial-gradient(ellipse at 100% 48%,#83b8ef26,transparent 52%);
+}
+.dark .podcast-confirm {
+  background-image: radial-gradient(ellipse at 8% 0%,#636cb532,transparent 56%),radial-gradient(ellipse at 100% 48%,#467cb630,transparent 52%);
+}
+.home-greeting { transition: opacity 160ms ease; }
+.home-greeting[data-hidden=true] { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .home-greeting { transition: none; } }
 [data-rag-paragraph] { scroll-margin-top: calc(76px + env(safe-area-inset-top)); }
 .reader-outline { display: flex; flex-direction: column; overflow: hidden; }
 .reader-outline-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
