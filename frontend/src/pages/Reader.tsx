@@ -42,7 +42,6 @@ import { embedTexts } from '../offline/localEmbeddingRuntime';
 import type { LocalEmbeddingProfile } from '../offline/localEmbeddingIndex';
 import {
   getCachedAudioRecord,
-  isAudioCached,
   resolvePreferredAudioSource,
 } from '../offline/audioCache';
 import { ensureLocalVectorStoreHydrated, getLocalVectorChunkCount, markVectorDocAccessed } from '../offline/vectorStore';
@@ -1338,6 +1337,25 @@ export default function Reader({
   const wormholeAnimationFrameRef = useRef<number | null>(null);
   const feedbackNoticeTimerRef = useRef<number | null>(null);
   const currentReadingDocumentId = currentReadingDocument?.id;
+  const podcastLookup = useRef<AbortController | null>(null);
+  const [checkingPodcast, setCheckingPodcast] = useState(false);
+
+  useEffect(() => {
+    setCheckingPodcast(false);
+    setPodcastModalOpen(false);
+    return () => {
+      podcastLookup.current?.abort();
+      podcastLookup.current = null;
+    };
+  }, [currentReadingDocumentId]);
+
+  const dismissPodcastModal = () => {
+    podcastLookup.current?.abort();
+    podcastLookup.current = null;
+    setCheckingPodcast(false);
+    setPodcastModalOpen(false);
+  };
+
   const activeParagraphIdRef = useRef<string | null>(null);
   const focusScanFrameRef = useRef<number | null>(null);
   const paragraphNodesRef = useRef<Map<string, HTMLElement>>(new Map());
@@ -3004,7 +3022,7 @@ export default function Reader({
     );
   };
 
-  const openDocumentPodcastPlayer = async (archive: DocumentPodcastItem) => {
+  const openDocumentPodcastPlayer = async (archive: DocumentPodcastItem, signal: AbortSignal) => {
     const anchoredArchive = archive as AnchoredDocumentPodcastItem;
     const savedProgress = Math.max(0, archive.progress_sec || 0);
     const savedDuration = Math.max(0, archive.duration_sec || 0);
@@ -3013,6 +3031,7 @@ export default function Reader({
       savedProgress >= Math.max(0, savedDuration - PODCAST_RESUME_RESTART_THRESHOLD_SEC);
     const resumeSec = nearEnd ? 0 : savedProgress;
     const source = await resolvePreferredAudioSource('document', archive.doc_id, archive.audio_url);
+    if (signal.aborted) return;
     const sourceRecord = source.record;
     const effectiveTheme = source.source === 'local' ? sourceRecord?.theme || archive.theme : archive.theme;
     const effectiveScript =
@@ -3048,7 +3067,7 @@ export default function Reader({
     onNavigate('player');
   };
 
-  const openCachedDocumentPodcastPlayer = async () => {
+  const openCachedDocumentPodcastPlayer = async (signal: AbortSignal) => {
     if (!currentReadingDocument?.id) {
       throw new Error('当前文档不可用');
     }
@@ -3059,6 +3078,7 @@ export default function Reader({
     }
 
     const source = await resolvePreferredAudioSource('document', currentReadingDocument.id, null);
+    if (signal.aborted) return;
     setAudioData(
       source.playbackUrl,
       buildTranscriptFromAnchors(
@@ -3080,7 +3100,7 @@ export default function Reader({
   };
 
   const handleOpenPodcast = async () => {
-    if (isPodcastLoading) {
+    if (isPodcastLoading || podcastLookup.current) {
       return;
     }
     if (!currentReadingDocument?.id) {
@@ -3107,12 +3127,20 @@ export default function Reader({
       return;
     }
 
-    setIsPodcastLoading(true);
+    const controller = new AbortController();
+    const { signal } = controller;
+    podcastLookup.current = controller;
+    setCheckingPodcast(true);
+    setPodcastModalTitle('正在检查本篇播客…');
+    setPodcastModalMessage('正在查找可播放的伴读播客。');
+    setPodcastModalCanGenerate(false);
+    setPodcastModalOpen(true);
     try {
-      const matched = await fetchLatestDocumentPodcast(currentReadingDocument.id);
+      const matched = await fetchLatestDocumentPodcast(currentReadingDocument.id, signal);
+      if (signal.aborted) return;
 
       if (matched?.status === 'ready' && matched.audio_url) {
-        await openDocumentPodcastPlayer(matched);
+        await openDocumentPodcastPlayer(matched, signal);
         return;
       }
 
@@ -3137,27 +3165,32 @@ export default function Reader({
       setPodcastModalCanGenerate(true);
       setPodcastModalOpen(true);
     } catch (error) {
+      if (signal.aborted) return;
       const message = error instanceof Error ? error.message : '';
-      if (currentReadingDocument?.id && (await isAudioCached('document', currentReadingDocument.id))) {
-        try {
-          await openCachedDocumentPodcastPlayer();
-          return;
-        } catch {
-          // Fall through to normal error handling when local cache index exists but blob is unavailable.
-        }
-      } else if (message.includes('404')) {
+      try {
+        await openCachedDocumentPodcastPlayer(signal);
+        return;
+      } catch {
+        if (signal.aborted) return;
+      }
+      if (message.startsWith('API request failed: 404 ')) {
         setPodcastModalTitle('生成本篇伴读播客');
         setPodcastModalMessage('当前文章还没有可播放播客，是否现在开始异步生成？');
         setPodcastModalCanGenerate(true);
         setPodcastModalOpen(true);
       } else {
         setPodcastModalTitle('播客服务暂不可用');
-        setPodcastModalMessage('暂时无法读取单篇伴读播客状态，请检查网络后重试。');
+        setPodcastModalMessage(message.startsWith('API request failed: 429 ')
+          ? '请求过于频繁，请稍后再试。'
+          : '暂时无法读取单篇伴读播客状态，请检查网络后重试。');
         setPodcastModalCanGenerate(false);
         setPodcastModalOpen(true);
       }
     } finally {
-      setIsPodcastLoading(false);
+      if (podcastLookup.current === controller) {
+        podcastLookup.current = null;
+        setCheckingPodcast(false);
+      }
     }
   };
 
@@ -4239,7 +4272,7 @@ export default function Reader({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setPodcastModalOpen(false)}
+              onClick={dismissPodcastModal}
               className="fixed inset-0 bg-black/35 z-[70] backdrop-blur-[2px]"
             />
             <motion.div
@@ -4267,13 +4300,13 @@ export default function Reader({
                 </p>
                 <div className="mt-6 flex items-center justify-end gap-2">
                   <button
-                    onClick={() => setPodcastModalOpen(false)}
+                    onClick={dismissPodcastModal}
                     className={cn(
                       "rounded-full px-4 py-2 text-sm font-medium transition-colors",
                       isDarkMode ? "bg-white/8 text-gray-200 hover:bg-white/14" : "bg-gray-100 text-gray-700 hover:bg-gray-200",
                     )}
                   >
-                    {podcastModalCanGenerate ? '取消' : '我知道了'}
+                    {checkingPodcast || podcastModalCanGenerate ? '取消' : '我知道了'}
                   </button>
                   {podcastModalCanGenerate && (
                     <button

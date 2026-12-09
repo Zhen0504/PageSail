@@ -7,8 +7,8 @@ import type {
   DocumentPodcastProgressResponse,
 } from '../types/documentPodcast';
 
-export const fetchLatestDocumentPodcast = (docId: string) =>
-  apiFetch<DocumentPodcastItem>(`/api/v1/documents/${docId}/podcast/latest`);
+export const fetchLatestDocumentPodcast = (docId: string, signal?: AbortSignal) =>
+  apiFetch<DocumentPodcastItem>(`/api/v1/documents/${docId}/podcast/latest`, { signal });
 
 export const generateDocumentPodcast = (
   docId: string,
