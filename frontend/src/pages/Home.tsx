@@ -1,7 +1,8 @@
+import { HomeCreateMenu } from '../components/HomeCreateMenu';
 import { startVoiceRippleMeter } from '../lib/voiceRippleMeter';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type TouchEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Plus, Sparkles, X, Edit3, Link as LinkIcon, FileText, Mic, Aperture, Sun, Moon, HardDrive, Info, Clipboard, UploadCloud, RotateCcw, Keyboard, File as FileIcon, Check, Play, Headphones, Layers, AlertCircle, Inbox, EyeOff, SlidersHorizontal, ArrowUp } from 'lucide-react';
+import { Search, Sparkles, X, Mic, Aperture, Sun, Moon, HardDrive, Info, Clipboard, UploadCloud, RotateCcw, Keyboard, File as FileIcon, Check, Play, Headphones, Layers, AlertCircle, Inbox, EyeOff, SlidersHorizontal, ArrowUp } from 'lucide-react';
 import { Skeleton, Spin } from 'antd';
 import { LoadingOutlined } from '@ant-design/icons';
 import { useAppStore } from '../store/useAppStore';
@@ -241,7 +242,6 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     quote: pickHomeGreetingQuote(),
   }));
   const [searchQuery, setSearchQuery] = useState('');
-  const [isFabExpanded, setIsFabExpanded] = useState(false);
   const [isExtractingLink, setIsExtractingLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkErrorMessage, setLinkErrorMessage] = useState<string | null>(null);
@@ -597,7 +597,6 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
   };
 
   const openVoicePanel = () => {
-    setIsFabExpanded(false);
     setFabPanel('voice');
     setRecordingTime(0);
     resetRecordedVoice();
@@ -2459,82 +2458,10 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
         ) : null}
       </AnimatePresence>
 
-      {/* Morphing FAB */}
-      <div className="fixed bottom-8 right-6 z-50 flex flex-col items-end">
-        <AnimatePresence>
-          {isFabExpanded && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20, scale: 0.9, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: 20, scale: 0.9, filter: 'blur(4px)' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className={`create-menu mb-4 flex flex-col gap-2 backdrop-blur-3xl p-2.5 rounded-[28px] origin-bottom transition-colors duration-700 border ${
-                isDarkMode 
-                  ? 'bg-[#1C1C1E]/60 border-[#2C2C2E] shadow-[0_20px_40px_rgba(0,0,0,0.4)]' 
-                  : 'bg-white/60 border-white shadow-[0_20px_40px_rgba(0,0,0,0.06)]'
-              }`}
-            >
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('text'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <Edit3 className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>文本速记</span>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('link'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors relative ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <LinkIcon className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>粘贴网页链接</span>
-                <div className={`absolute right-3 text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider ${isDarkMode ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-400'}`}>Clip</div>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('file'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <FileText className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>导入本地文档</span>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={openVoicePanel}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl shadow-sm mt-1 transition-colors ${
-                  isDarkMode 
-                    ? 'bg-[#2D1B4E]/50 text-[#D6BCFA]' 
-                    : 'bg-[#F4F0FF] text-[#6B46C1]'
-                }`}
-              >
-                <Mic className="w-4 h-4" />
-                <span className="text-[13px] font-medium">闪录灵感</span>
-              </motion.button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <motion.button 
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          aria-label="新建"
-          aria-expanded={isFabExpanded}
-          onClick={() => setIsFabExpanded(!isFabExpanded)}
-          className={`w-14 h-14 rounded-full flex items-center justify-center relative z-50 transition-colors duration-700 ${
-            isDarkMode 
-              ? 'bg-[#E5E5EA] text-[#1C1C1E] shadow-[0_12px_30px_rgba(255,255,255,0.08)] border border-white/20' 
-              : 'bg-[#2C2C2E] text-white shadow-[0_12px_30px_rgba(0,0,0,0.15)] border border-gray-700/50'
-          }`}
-        >
-          <motion.div
-            animate={{ rotate: isFabExpanded ? 45 : 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          >
-            <Plus className="w-6 h-6 stroke-[1.5]" />
-          </motion.div>
-        </motion.button>
-      </div>
+      <HomeCreateMenu isDarkMode={isDarkMode} onSelect={(panel) => {
+        if (panel === 'voice') openVoicePanel();
+        else setFabPanel(panel);
+      }} />
 
       {/* Shared Backdrop for Panels */}
       <AnimatePresence>

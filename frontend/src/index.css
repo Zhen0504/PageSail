@@ -400,9 +400,18 @@ body {
 
 .tablet-drawer-shade { display: none; }
 .restore-layout { padding: 24px 20px; }
-.create-menu { min-width: 196px; }
+.create-menu {
+  min-width: 196px; pointer-events: none; opacity: 0; transform: translateY(6px);
+  will-change: transform, opacity;
+  transition: opacity 130ms ease-out, transform 150ms ease-out;
+}
+.create-menu[data-open=true] { pointer-events: auto; opacity: 1; transform: translateY(0); }
 .create-menu button { white-space: nowrap; }
-.create-menu button > div:last-child { position: static; margin-left: auto; }
+.create-trigger svg { transition: transform 150ms ease-out; }
+.create-trigger[aria-expanded=true] svg { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) {
+  .create-menu, .create-trigger svg { transition: none; }
+}
 .restore-list > div:first-child { gap: 12px; }
 .restore-list > div:first-child > button { flex: none; white-space: nowrap; padding: 9px 14px; border-radius: 14px; font-size: 13px; }
 
