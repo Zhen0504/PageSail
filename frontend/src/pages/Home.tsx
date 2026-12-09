@@ -2059,6 +2059,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     >
       {/* Header with Fluid Search */}
       <header className="relative flex justify-between items-center mb-8 h-10">
+        {isSearchExpanded && <h1 className="search-greeting">{homeGreeting.title}，<span className="home-quote">{homeGreeting.quote}</span></h1>}
         <AnimatePresence mode="wait">
           {!isSearchExpanded ? (
             <motion.div 
@@ -2077,7 +2078,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
               </button>
               <h1 className={`text-2xl font-medium tracking-tight transition-colors duration-700 ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
                 {homeGreeting.title}，<br/>
-                <span className="text-[18px] leading-6">{homeGreeting.quote}</span>
+                <span className="home-quote text-[18px] leading-6">{homeGreeting.quote}</span>
               </h1>
             </motion.div>
           ) : (
@@ -2117,7 +2118,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className={`absolute top-14 left-0 right-0 backdrop-blur-xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.1)] border p-4 flex flex-col gap-5 transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
+                    className={`search-results absolute top-14 left-0 right-0 backdrop-blur-xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.1)] border p-4 flex flex-col gap-5 transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
                   >
                     <div>
                       <h3 className={`text-[10px] font-bold uppercase tracking-widest mb-2 px-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>匹配的文档</h3>
@@ -2475,7 +2476,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
               animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
               exit={{ opacity: 0, y: 20, scale: 0.9, filter: 'blur(4px)' }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className={`mb-4 flex flex-col gap-2 backdrop-blur-3xl p-2.5 rounded-[28px] origin-bottom transition-colors duration-700 border ${
+              className={`create-menu mb-4 flex flex-col gap-2 backdrop-blur-3xl p-2.5 rounded-[28px] origin-bottom transition-colors duration-700 border ${
                 isDarkMode 
                   ? 'bg-[#1C1C1E]/60 border-[#2C2C2E] shadow-[0_20px_40px_rgba(0,0,0,0.4)]' 
                   : 'bg-white/60 border-white shadow-[0_20px_40px_rgba(0,0,0,0.06)]'
@@ -2802,7 +2803,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex flex-col items-center justify-between py-20 backdrop-blur-xl bg-black/60"
+            className="voice-screen fixed inset-0 z-[70] flex flex-col items-center justify-between py-20 backdrop-blur-xl bg-black/60"
           >
             {/* Close button */}
             <button 
@@ -2818,7 +2819,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
             </div>
 
             {/* Dynamic Ripple / Orb */}
-            <div className="relative flex items-center justify-center w-64 h-64">
+            <div className="voice-orb relative flex items-center justify-center w-64 h-64">
               <motion.div 
                 animate={{ scale: [1, 1.5, 1], opacity: [0.3, 0, 0.3] }}
                 transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
@@ -3045,7 +3046,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 bg-black/20 z-[70] backdrop-blur-[2px]"
+              className="phone-drawer fixed inset-0 bg-black/20 z-[70] backdrop-blur-[2px]"
             />
             <motion.div 
               initial={{ x: '-100%', opacity: 0 }}
@@ -3053,7 +3054,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
               exit={{ x: '-100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className={cn(
-                "fixed top-0 bottom-0 left-0 w-[260px] z-[80] flex flex-col font-sans transition-colors duration-700 m-4 h-[calc(100vh-32px)] rounded-[32px]",
+                "phone-drawer fixed top-0 bottom-0 left-0 w-[260px] z-[80] flex flex-col font-sans transition-colors duration-700 m-4 h-[calc(100vh-32px)] rounded-[32px]",
                 isDarkMode 
                   ? "bg-[#1C1C1E]/70 backdrop-blur-3xl border border-white/10 shadow-[20px_0_40px_rgba(0,0,0,0.4)]" 
                   : "bg-white/70 backdrop-blur-3xl border border-white/50 shadow-[20px_0_40px_rgba(0,0,0,0.06)]"
@@ -3110,81 +3111,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {isAboutOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsAboutOpen(false)}
-              className="fixed inset-0 z-[88] bg-black/30 backdrop-blur-[3px]"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 28, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 28, scale: 0.98 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-              className={cn(
-                "fixed inset-x-4 bottom-5 z-[96] mx-auto max-w-[520px] rounded-[30px] border p-5 shadow-[0_24px_80px_rgba(0,0,0,0.28)] backdrop-blur-2xl font-sans",
-                isDarkMode ? "border-white/10 bg-[#1C1C1E]/94 text-gray-100" : "border-white/70 bg-white/95 text-gray-900"
-              )}
-              role="dialog"
-              aria-modal="true"
-              aria-label="关于知境"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className={cn("text-[11px] uppercase tracking-[0.28em]", isDarkMode ? "text-gray-500" : "text-gray-400")}>
-                    About ReadVerse
-                  </div>
-                  <h2 className="mt-2 text-xl font-semibold">关于知境</h2>
-                  <p className={cn("mt-2 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    知境 ReadVerse 是面向长文阅读、知识沉淀和音频伴读的个人阅读空间。
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAboutOpen(false)}
-                  className={cn("rounded-full p-2 transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}
-                  aria-label="关闭关于知境"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
 
-              <div className="mt-5 grid gap-3">
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">核心能力</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    多源导入、Reader 阅读联想、AI 问答、单篇播客、思想织锦、知识图谱，以及本地缓存和向量治理。
-                  </p>
-                </div>
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">使用流程</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    导入内容 → 阅读与联想 → 提问或生成播客 → 复盘归档 → 资源治理。
-                  </p>
-                </div>
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">隐私说明</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    本机缓存和本地向量用于离线阅读与加速；云端文章可在资源管理中按需清理。
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsAboutOpen(false)}
-                className="mt-5 w-full rounded-2xl bg-[#6B46C1] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5B3AAE]"
-              >
-                我知道了
-              </button>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

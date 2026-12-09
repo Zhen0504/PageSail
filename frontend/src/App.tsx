@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { TabletSidebar } from './components/TabletSidebar';
+import { AboutDialog } from './components/AboutDialog';
 import Home from './pages/Home';
 import { useAppStore } from './store/useAppStore';
 import { fetchHealth } from './api/system';
@@ -51,6 +52,15 @@ export default function App() {
     ensureDocumentDetail,
   } = useAppStore();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const showAbout = (open: boolean) => {
+    if (open && !aboutOpen) {
+      window.history.pushState({ ...window.history.state, about: true }, '');
+      setAboutOpen(true);
+    } else if (!open) {
+      setAboutOpen(false);
+      if (window.history.state?.about) window.history.back();
+    }
+  };
   const audioRef = useRef<HTMLAudioElement>(null);
   const currentViewRef = useRef<AppView>('home');
   const navTransitionRef = useRef<Promise<void>>(Promise.resolve());
@@ -237,6 +247,7 @@ export default function App() {
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      setAboutOpen(false);
       // Clear both the fallback timer and the in-flight guard on genuine popstate.
       if (backFallbackTimerRef.current !== null) {
         window.clearTimeout(backFallbackTimerRef.current);
@@ -299,9 +310,9 @@ export default function App() {
           className="hidden"
         />
       )}
-      {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar view={currentView} navigate={navigateTo} about={() => { navigateTo('home'); setAboutOpen(true); }} />}
+      {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar view={currentView} navigate={navigateTo} about={() => showAbout(true)} />}
       <div className="page-content">
-      {currentView === 'home' && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={setAboutOpen} />}
+      {currentView === 'home' && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={showAbout} />}
       <Suspense fallback={<RouteFallback />}>
         {currentView === 'reader' && <Reader onNavigate={navigateTo} onBack={requestBack} />}
         {currentView === 'player' && <Player onNavigate={navigateTo} onBack={requestBack} />}
@@ -329,6 +340,7 @@ export default function App() {
         )}
         {currentView === 'settings' && <Settings onBack={requestBack} />}
       </Suspense>
+      <AboutDialog open={aboutOpen} isDarkMode={theme === 'dark'} onClose={() => showAbout(false)} />
       </div>
     </>
   );

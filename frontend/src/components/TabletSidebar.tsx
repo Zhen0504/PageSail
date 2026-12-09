@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Aperture, BookOpen, FileText, Link, Files, Network, Layers, HardDrive, SlidersHorizontal, Info, Moon, PanelLeft } from 'lucide-react';
+import { Aperture, BookOpen, FileText, Link, Files, Network, Layers, HardDrive, SlidersHorizontal, Info, Moon, Sun, PanelLeft } from 'lucide-react';
 import type { AppView } from '../lib/navigation';
 import { filterDocumentsByActiveCategory } from '../lib/document-category';
 import { readHiddenDocumentIds } from '../offline/hiddenDocuments';
@@ -12,27 +12,30 @@ export function TabletSidebar({ view, navigate, about }: {
   view: AppView; navigate: (view: AppView) => void; about: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
-  const { documents, activeCategory, setCategory, toggleTheme, theme } = useAppStore();
+  const { documents, activeCategory, setCategory, toggleTheme, theme, isDrawerOpen, setDrawerOpen } = useAppStore();
   const hidden = new Set(readHiddenDocumentIds());
   const visible = documents.filter(doc => !hidden.has(doc.id));
   const current = view === 'restore' || view === 'audio-resources' ? 'resources' : view;
-  return <aside className="tablet-sidebar" data-collapsed={collapsed} aria-label="主导航">
-    <button aria-expanded={!collapsed} aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} onClick={() => setCollapsed(!collapsed)}>
-      {!collapsed && <><Aperture size={22}/>知境 / PageSail</>}<PanelLeft size={20}/>
+  const closeDrawer = () => setDrawerOpen(false);
+  return <>
+    {isDrawerOpen && <button className="tablet-drawer-shade" aria-label="关闭抽屉" onClick={closeDrawer} />}
+    <aside data-open={isDrawerOpen} className="tablet-sidebar" data-collapsed={collapsed && !isDrawerOpen} aria-label="主导航">
+    <button aria-expanded={!collapsed} aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} onClick={() => isDrawerOpen ? closeDrawer() : setCollapsed(!collapsed)}>
+      {(!collapsed || isDrawerOpen) && <><Aperture size={24}/><span className="nav-brand">知境<small>PageSail</small></span></>}<PanelLeft size={20}/>
     </button>
-    {!collapsed && <>
+    {(!collapsed || isDrawerOpen) && <>
       <h2>资料库</h2>
       {categories.map(([name, Icon]) => <button key={name} aria-pressed={view === 'home' && name === activeCategory}
-        onClick={() => { setCategory(name); navigate('home'); }}>
+        onClick={() => { closeDrawer(); setCategory(name); navigate('home'); }}>
         <Icon size={20}/>{name === '全部' ? '全部文档' : name}<small>{filterDocumentsByActiveCategory(visible, name).length}</small>
       </button>)}
       <h2>探索</h2>
       {destinations.map(([target, label, Icon]) => <div key={target}>
         {target === 'resources' && <h2>管理</h2>}
-        <button aria-current={current === target ? 'page' : undefined} onClick={() => navigate(target)}><Icon size={20}/>{label}</button>
+        <button aria-current={current === target ? 'page' : undefined} onClick={() => { closeDrawer(); navigate(target); }}><Icon size={20}/>{label}</button>
       </div>)}
-      <button onClick={about}><Info size={20}/>关于知境</button>
-      <button className="sidebar-theme" aria-pressed={theme === 'dark'} onClick={toggleTheme}><Moon size={20}/>外观</button>
+      <button onClick={() => { closeDrawer(); about(); }}><Info size={20}/>关于知境</button>
+      <button className="sidebar-theme" aria-pressed={theme === 'dark'} onClick={toggleTheme}>外观<span className="theme-track"><span>{theme === 'dark' ? <Moon size={13}/> : <Sun size={13}/>}</span></span></button>
     </>}
-  </aside>;
+  </aside></>;
 }

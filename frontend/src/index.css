@@ -310,9 +310,9 @@ body {
 }
 
 .tablet-sidebar { display: none; }
-@media (min-width: 1000px) and (orientation: landscape) {
+@media (min-width: 700px) {
   .tablet-sidebar {
-    display: flex; flex-direction: column; position: fixed; z-index: 41;
+    flex-direction: column; position: fixed; z-index: 41;
     inset: max(12px, env(safe-area-inset-top)) auto max(12px, env(safe-area-inset-bottom)) 12px;
     width: clamp(200px,19vw,272px); padding: 16px; overflow-y: auto;
     background: #ffffffeb; color: #374151; border: 1px solid #8882;
@@ -325,6 +325,10 @@ body {
   .tablet-sidebar [aria-current], .tablet-sidebar [aria-pressed=true] { background: #f4f0ff; color: #6b46c1; }
   .dark .tablet-sidebar [aria-current], .dark .tablet-sidebar [aria-pressed=true] { background: #2a1f40; color: #d6bcfa; }
   .sidebar-theme { margin-top: auto; }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .tablet-sidebar { display: flex; }
+  .phone-drawer { display: none; }
   .tablet-sidebar + .page-content { margin-left: calc(clamp(200px,19vw,272px) + 24px); }
   .tablet-sidebar[data-collapsed=true] { width: 48px; padding: 2px; bottom: auto; }
   .tablet-sidebar[data-collapsed=true] + .page-content { margin-left: 64px; }
@@ -392,4 +396,68 @@ body {
   .graph-overlay { display: flex; flex-direction: column; justify-content: end; }
   .graph-inspector { position: relative; bottom: 12px; width: calc(100% - 48px); max-height: 45dvh; border-radius: 24px; }
   div:has(> .graph-overlay) > .react-flow { max-height: 52dvh; }
+}
+
+.search-greeting, .tablet-drawer-shade { display: none; }
+.restore-layout { padding: 24px 20px; }
+.create-menu { min-width: 196px; }
+.create-menu button { white-space: nowrap; }
+.create-menu button > div:last-child { position: static; margin-left: auto; }
+.restore-list > div:first-child { gap: 12px; }
+.restore-list > div:first-child > button { flex: none; white-space: nowrap; padding: 9px 14px; border-radius: 14px; font-size: 13px; }
+
+@media (min-width: 700px) {
+  .nav-brand { display: grid; font-weight: 650; line-height: 1.2; }
+  .nav-brand small { font-weight: 400; color: #888; font-size: 11px; margin-left: 0; }
+  .tablet-sidebar button:first-child > .lucide-aperture { color: #7653be; }
+  .tablet-sidebar button.sidebar-theme { background: transparent; color: inherit; }
+  .theme-track { margin-left: auto; width: 44px; padding: 3px; border-radius: 20px; background: #eeeef1; }
+  .theme-track > span { display: grid; place-items: center; border-radius: 50%; width: 20px; height: 20px; background: white; color: #686875; box-shadow: 0 1px 4px #0002; }
+  .dark .theme-track { background: #43374f; }
+  .dark .theme-track > span { margin-left: auto; color: #d6bcfa; background: #29232e; }
+  .home-quote { display: inline-block; font-size: 15px; font-weight: 400; line-height: 1.45; }
+  .library-search-trigger { flex-direction: row-reverse; justify-content: flex-end; border: 0; background: #fff; box-shadow: 0 4px 16px #0000000c; }
+  .library-search-trigger svg { color: #9ca3af; }
+  .dark .library-search-trigger, .dark .search-results { background: #252529; color: #d1d5db; }
+  .search-results { background: white; }
+  .page-content [role="dialog"][aria-label="关于知境"] { max-width: min(600px,calc(100vw - 48px)); }
+  .page-content [aria-label="关于知境"] p { overflow-wrap: break-word; }
+
+  .voice-screen {
+    overflow-y: auto; gap: 14px; padding: max(24px,4dvh) 16px; justify-content: safe center;
+    background: #171621a6; backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  }
+  .tablet-home:has(.voice-screen) > :not(.voice-screen), #root:has(.voice-screen) .tablet-sidebar { filter: blur(10px); }
+  .voice-screen > :not(button) { flex-shrink: 0; }
+  .voice-screen > .font-mono { position: relative; z-index: 1; font-variant-numeric: tabular-nums; }
+  .voice-orb { width: clamp(112px,23dvh,186px); height: clamp(112px,23dvh,186px); }
+  .voice-orb > :first-child { background: #ae9dcc55; filter: blur(9px); scale: .8; }
+  .voice-orb > :nth-child(2) { background: #ba9be070; filter: blur(5px); scale: .85; }
+  .voice-orb > :last-child { width: 44%; height: 44%; background: #ddccef55; }
+  .voice-screen > div:last-child { position: static; }
+  .voice-screen textarea { height: clamp(48px,8dvh,80px); }
+  .archive-view > .pointer-events-none { display: none; }
+  .archive-view { background-image: radial-gradient(ellipse 260px 200px at 0 0,#a78bfa25,transparent),radial-gradient(ellipse 280px 240px at 100% 24%,#93c5fd22,transparent); }
+  .dark .archive-view { background-image: radial-gradient(ellipse 260px 200px at 0 0,#72559725,transparent),radial-gradient(ellipse 280px 240px at 100% 24%,#45699222,transparent); }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .phone-drawer { display: none; }
+  .tablet-sidebar:not([data-open=true]) { display: none; }
+  .tablet-sidebar[data-open=true] { display: flex; z-index: 81; width: min(300px,82vw); inset: 16px auto 16px 16px; }
+  .tablet-drawer-shade { display: block; position: fixed; inset: 0; z-index: 80; background: #1c18243b; backdrop-filter: blur(12px); }
+  .tablet-sidebar[data-open=true] ~ .page-content { filter: blur(7px); pointer-events: none; }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .search-greeting { display: block; font-size: 24px; font-weight: 500; max-width: 54%; }
+  .search-greeting span { display: block; }
+  .dark .search-greeting { color: #f3f4f6; }
+  .section-header { position: relative; background: transparent; backdrop-filter: none; border: 0; justify-content: flex-start; padding: 32px 24px 4px; max-width: 1100px; margin-inline: auto; }
+  .section-header > .text-center { text-align: left; }
+  .section-header h1 { font-size: 28px; line-height: 1.2; color: #17181b; }
+  .dark .section-header h1 { color: #f3f4f6; }
+  .section-header:not(.section-back) > button, .section-header > .w-10 { display: none; }
+  .section-header.section-back { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .section-back > button { display: flex; align-items: center; gap: 4px; }
+  .section-back > button::after { content: '资源管理'; font-size: 14px; }
+  .archive-view .section-header { width: 100%; }
 }

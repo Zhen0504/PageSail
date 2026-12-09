@@ -281,21 +281,32 @@ export default function VectorRestoreCenter({ onBack }: { onBack: () => void }) 
   return (
     <div
       className={cn(
-        'min-h-screen px-5 py-6 transition-colors duration-700',
+        'restore-page min-h-screen transition-colors duration-700',
         isDarkMode ? 'bg-[#0F1117] text-gray-100' : 'bg-[#F6F7FB] text-gray-900',
       )}
     >
-      <div className="restore-layout mx-auto max-w-[720px]">
+      <header
+        className={cn(
+          'section-header section-back sticky top-0 z-20 flex items-center justify-between border-b p-6 backdrop-blur-2xl',
+          isDarkMode ? 'border-white/5 bg-[#151518]/78' : 'border-black/5 bg-[#F9F8F6]/82',
+        )}
+      >
         <button
-          onClick={onBack}
-          className={cn(
-            'mb-4 inline-flex items-center gap-2 rounded-2xl border px-4 py-2 text-sm transition-colors',
-            isDarkMode ? 'border-white/10 bg-white/5 text-gray-100 hover:bg-white/10' : 'border-black/8 bg-white text-gray-700 hover:bg-[#F3F4F8]',
-          )}
+          aria-label="返回资源管理" onClick={onBack}
+          className={cn('rounded-full p-2 -ml-2 transition-colors', isDarkMode ? 'hover:bg-white/10' : 'hover:bg-black/5')}
         >
-          <ChevronLeft className="w-4 h-4" />
-          返回首页
+          <ChevronLeft className={cn('h-6 w-6', isDarkMode ? 'text-gray-300' : 'text-gray-600')} />
         </button>
+        <div className="text-center">
+          <div className={cn('text-[11px] font-medium tracking-[0.3em] uppercase', isDarkMode ? 'text-gray-400' : 'text-gray-500')}>
+            Vector Control
+          </div>
+          <h1 className={cn('mt-2 text-lg font-semibold', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>向量恢复中心</h1>
+        </div>
+        <div className="w-10" />
+      </header>
+      <div className="restore-layout mx-auto max-w-[720px]">
+
 
         <motion.div
           initial={{ opacity: 0, y: 8 }}

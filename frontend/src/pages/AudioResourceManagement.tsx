@@ -89,7 +89,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
     >
       <header
         className={cn(
-          'sticky top-0 z-20 flex items-center justify-between border-b p-6 backdrop-blur-2xl',
+          'section-header section-back sticky top-0 z-20 flex items-center justify-between border-b p-6 backdrop-blur-2xl',
           isDarkMode ? 'border-white/5 bg-[#151518]/78' : 'border-black/5 bg-[#F9F8F6]/82',
         )}
       >
