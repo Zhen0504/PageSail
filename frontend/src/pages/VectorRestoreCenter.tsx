@@ -285,7 +285,7 @@ export default function VectorRestoreCenter({ onBack }: { onBack: () => void }) 
         isDarkMode ? 'bg-[#0F1117] text-gray-100' : 'bg-[#F6F7FB] text-gray-900',
       )}
     >
-      <div className="mx-auto max-w-[720px]">
+      <div className="restore-layout mx-auto max-w-[720px]">
         <button
           onClick={onBack}
           className={cn(
@@ -380,7 +380,7 @@ export default function VectorRestoreCenter({ onBack }: { onBack: () => void }) 
           </div>
         ) : null}
 
-        <div className="mt-5 rounded-[28px] border border-white/8 bg-white/[0.03] p-5 dark:bg-white/[0.03]">
+        <div className="restore-list mt-5 rounded-[28px] border border-white/8 bg-white/[0.03] p-5 dark:bg-white/[0.03]">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className={cn('text-[18px] font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>待恢复文档</h2>
@@ -452,7 +452,7 @@ export default function VectorRestoreCenter({ onBack }: { onBack: () => void }) 
           </div>
         </div>
 
-        <div className="mt-5 rounded-[28px] border border-white/8 bg-white/[0.03] p-5 dark:bg-white/[0.03]">
+        <div className="restore-list mt-5 rounded-[28px] border border-white/8 bg-white/[0.03] p-5 dark:bg-white/[0.03]">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <h2 className={cn('text-[18px] font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>活跃向量治理</h2>

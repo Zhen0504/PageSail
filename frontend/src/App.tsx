@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { TabletSidebar } from './components/TabletSidebar';
 import Home from './pages/Home';
 import { useAppStore } from './store/useAppStore';
 import { fetchHealth } from './api/system';
@@ -49,6 +50,7 @@ export default function App() {
     setCurrentReadingDocument,
     ensureDocumentDetail,
   } = useAppStore();
+  const [aboutOpen, setAboutOpen] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const currentViewRef = useRef<AppView>('home');
   const navTransitionRef = useRef<Promise<void>>(Promise.resolve());
@@ -297,7 +299,9 @@ export default function App() {
           className="hidden"
         />
       )}
-      {currentView === 'home' && <Home onNavigate={navigateTo} />}
+      {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar view={currentView} navigate={navigateTo} about={() => { navigateTo('home'); setAboutOpen(true); }} />}
+      <div className="page-content">
+      {currentView === 'home' && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={setAboutOpen} />}
       <Suspense fallback={<RouteFallback />}>
         {currentView === 'reader' && <Reader onNavigate={navigateTo} onBack={requestBack} />}
         {currentView === 'player' && <Player onNavigate={navigateTo} onBack={requestBack} />}
@@ -325,6 +329,7 @@ export default function App() {
         )}
         {currentView === 'settings' && <Settings onBack={requestBack} />}
       </Suspense>
+      </div>
     </>
   );
 }

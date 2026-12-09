@@ -114,3 +114,22 @@ test('Android WebView fetch failure explains the online requirement even when na
     else Reflect.deleteProperty(globalThis, 'navigator');
   }
 });
+
+test('CRLF done event completes the answer before the HTTP connection closes', async () => {
+  installWindowShim();
+  const originalFetch = globalThis.fetch;
+  let cancelled = false;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('event: delta\r\ndata: {"content":"ok"}\r\n\r\nevent: done\r\ndata: {}\r\n\r\n'));
+    },
+    cancel() { cancelled = true; },
+  }));
+  try {
+    const result = await askReaderQaStream(createPayload());
+    assert.equal(result.answer, 'ok');
+    assert.equal(cancelled, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

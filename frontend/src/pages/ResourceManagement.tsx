@@ -307,7 +307,7 @@ export default function ResourceManagement({
         <div className="w-10" />
       </header>
 
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-5 pb-16 pt-6">
+      <main className="resource-grid mx-auto flex max-w-4xl flex-col gap-6 px-5 pb-16 pt-6">
         <section
           className={cn(
             'rounded-[28px] border px-5 py-5 backdrop-blur-xl',

@@ -111,7 +111,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
       <main className="mx-auto flex max-w-4xl flex-col gap-6 px-5 pb-16 pt-6">
         <section
           className={cn(
-            'rounded-[28px] border p-5 backdrop-blur-xl',
+            'audio-layout rounded-[28px] border p-5 backdrop-blur-xl',
             isDarkMode ? 'border-white/8 bg-[#1C1C1E]/82' : 'border-black/5 bg-white/88',
           )}
         >
@@ -166,7 +166,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
             </div>
           )}
 
-          <div className="mt-4 space-y-3">
+          <div className="audio-records mt-4 space-y-3">
             {audioRecords.length === 0 ? (
               <div className={cn('rounded-2xl border px-4 py-4 text-sm leading-6', isDarkMode ? 'border-white/8 bg-white/[0.03] text-gray-400' : 'border-black/5 bg-[#FAFAFC] text-gray-500')}>
                 当前还没有本地音频缓存。你可以先在播客播放器右上角 `...` 菜单中下载到本地。

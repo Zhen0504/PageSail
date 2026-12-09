@@ -100,15 +100,23 @@ export const askReaderQaStream = async (
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    const blocks = buffer.split('\n\n');
-    buffer = blocks.pop() ?? '';
-    blocks.forEach(handleEvent);
-    if (done) {
-      break;
+  try {
+    while (!receivedDone) {
+      const idleTimer = window.setTimeout(() => connectController.abort(), 45_000);
+      try {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() ?? '';
+        blocks.forEach(handleEvent);
+        if (done) break;
+      } finally {
+        window.clearTimeout(idleTimer);
+      }
     }
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 
   if (buffer.trim()) {

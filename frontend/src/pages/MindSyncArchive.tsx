@@ -580,7 +580,7 @@ export default function MindSyncArchive({
             </div>
 
             {/* Memory Cards */}
-            <div className="flex flex-col gap-5 pl-12">
+            <div className="archive-month flex flex-col gap-5 pl-12">
               {group.items.map((item) => (
                 <motion.div
                   key={item.archive_id}

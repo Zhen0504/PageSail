@@ -559,6 +559,14 @@ const InsightTreeFlow = ({
     });
   }, [setNodes]);
 
+  const closeInspector = () => {
+    nodeClickRequestSeqRef.current += 1;
+    setSelectedNodeDocs([]);
+    setSelectedNodeInsight('');
+    setSelectedNodeEvidence([]);
+    setSelectedNodeEvidenceLoading(false);
+  };
+
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
     const requestSeq = nodeClickRequestSeqRef.current + 1;
     nodeClickRequestSeqRef.current = requestSeq;
@@ -780,20 +788,16 @@ const InsightTreeFlow = ({
         </div>
       )}
       {selectedNodeDocs.length > 0 && (
-        <div className="absolute inset-0 z-30">
+        <div className="graph-overlay absolute inset-0 z-30">
           <div
-            onClick={() => {
-              setSelectedNodeDocs([]);
-              setSelectedNodeInsight('');
-              setSelectedNodeEvidence([]);
-              setSelectedNodeEvidenceLoading(false);
-            }}
+            onClick={closeInspector}
             className="absolute inset-0 bg-black/25"
           />
           <div className={cn(
-            "absolute left-0 right-0 bottom-0 mx-auto max-w-[480px] rounded-t-[28px] border p-5 shadow-[0_-12px_36px_rgba(0,0,0,0.16)]",
+            "graph-inspector absolute left-0 right-0 bottom-0 mx-auto max-w-[480px] rounded-t-[28px] border p-5 shadow-[0_-12px_36px_rgba(0,0,0,0.16)]",
             isDarkMode ? "bg-[#1C1C1E] border-gray-700" : "bg-white border-gray-200",
           )}>
+            <button className="graph-close" onClick={closeInspector} aria-label="关闭关联文档">×</button>
             <div className={cn("text-xs tracking-[0.2em] uppercase mb-2", isDarkMode ? "text-gray-400" : "text-gray-500")}>
               关联文档
             </div>

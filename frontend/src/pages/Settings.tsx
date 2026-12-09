@@ -92,7 +92,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
         <div className="w-10" />
       </header>
 
-      <main className="mx-auto flex max-w-4xl flex-col gap-6 px-5 pb-16 pt-6">
+      <main className="settings-grid mx-auto flex max-w-4xl flex-col gap-6 px-5 pb-16 pt-6">
         <section
           className={cn(
             'rounded-[28px] border p-5 backdrop-blur-xl',
@@ -120,7 +120,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
               <BookOpen className="h-5 w-5" />
             </div>
           </div>
-          <div className="mt-4 space-y-5">
+          <div className="reading-controls mt-4 space-y-5">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className={cn('text-sm font-medium', isDarkMode ? 'text-gray-300' : 'text-gray-600')}>字号</span>

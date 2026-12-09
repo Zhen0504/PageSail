@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from 'react';
+import { memo, useState, useEffect, useMemo, useRef, useCallback, type CSSProperties, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
@@ -613,6 +613,7 @@ const ReaderBlockView = memo(function ReaderBlockView({
   return (
     <motion.div
       data-rag-paragraph={block.id}
+      data-active={shouldShowRagVisibility || undefined}
       data-rag-legacy-paragraph={block.legacyId}
       initial={false}
       animate={
@@ -1258,7 +1259,8 @@ export default function Reader({
   } = useAppStore();
   const isDarkMode = theme === 'dark';
   const [isTypographyOpen, setIsTypographyOpen] = useState(false);
-  const [isOutlineOpen, setIsOutlineOpen] = useState(false);
+  const [insightAnchor, setInsightAnchor] = useState<DOMRect | null>(null);
+  const [isOutlineOpen, setIsOutlineOpen] = useState(() => window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches);
   const [sourceJumpNotice, setSourceJumpNotice] = useState<string | null>(null);
   const sourceJumpNoticeTimerRef = useRef<number | null>(null);
   const [annotations, setAnnotations] = useState<ReaderAnnotation[]>([]);
@@ -2691,7 +2693,8 @@ export default function Reader({
         {renderInlineMarkdown(before, `${paragraphId}-before`)}
         <motion.span
           whileTap={{ scale: 0.98 }}
-          onClick={() => {
+          onClick={(event) => {
+            setInsightAnchor(event.currentTarget.getBoundingClientRect());
             openInsight({
               text: selectedHit.content,
               citations: [
@@ -3532,7 +3535,7 @@ export default function Reader({
         initial={{ y: 0 }}
         animate={{ y: 0 }}
         transition={{ duration: 0 }}
-        className={`fixed top-0 left-0 right-0 max-w-[480px] mx-auto h-16 backdrop-blur-lg flex items-center justify-between px-4 z-40 font-sans border-b transition-colors duration-700 ${isDarkMode ? 'bg-[#151518]/80 border-gray-800/50' : 'bg-[#F9F8F6]/80 border-gray-200/30'}`}
+        className={`reader-bar fixed top-0 left-0 right-0 max-w-[480px] mx-auto h-16 backdrop-blur-lg flex items-center justify-between px-4 z-40 font-sans border-b transition-colors duration-700 ${isDarkMode ? 'bg-[#151518]/80 border-gray-800/50' : 'bg-[#F9F8F6]/80 border-gray-200/30'}`}
       >
         <button onClick={onBack} className={`p-2 -ml-2 rounded-full transition-colors ${isDarkMode ? 'hover:bg-gray-800/50' : 'hover:bg-gray-200/50'}`}>
           <ChevronLeft className={`w-6 h-6 ${isDarkMode ? 'text-gray-300' : 'text-gray-800'}`} />
@@ -3543,7 +3546,8 @@ export default function Reader({
           {outlineItems.length > 0 && (
             <button
               onClick={() => {
-                setIsOutlineOpen(!isOutlineOpen);
+                if (isReaderQaOpen) setReaderQaOpen(false);
+                setIsOutlineOpen(isReaderQaOpen || !isOutlineOpen);
                 setIsTypographyOpen(false);
               }}
               aria-label="文章目录"
@@ -3570,12 +3574,12 @@ export default function Reader({
 
           {/* Outline Popover */}
           <AnimatePresence>
-            {isOutlineOpen && (
+            {isOutlineOpen && !isReaderQaOpen && outlineItems.length > 0 && (
               <motion.div
                 initial={{ opacity: 0, y: 10, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                className={`absolute top-14 right-0 w-72 max-h-[60vh] overflow-y-auto rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.15)] p-3 border backdrop-blur-2xl ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
+                className={`reader-outline absolute top-14 right-0 w-72 max-h-[60vh] overflow-y-auto rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.15)] p-3 border backdrop-blur-2xl ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
               >
                 <div className={`px-2 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-[0.24em] ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
                   文章目录
@@ -3954,7 +3958,8 @@ export default function Reader({
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className={`fixed bottom-0 left-0 right-0 max-w-[480px] mx-auto h-[55vh] backdrop-blur-2xl rounded-t-[32px] z-[61] shadow-[0_-10px_40px_rgba(0,0,0,0.08)] flex flex-col font-sans border transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-white/50'}`}
+              style={insightAnchor ? { '--insight-left': `${insightAnchor.right + 12}px`, '--insight-top': `${insightAnchor.top}px` } as CSSProperties : undefined}
+              className={`reader-insight fixed bottom-0 left-0 right-0 max-w-[480px] mx-auto h-[55vh] backdrop-blur-2xl rounded-t-[32px] z-[61] shadow-[0_-10px_40px_rgba(0,0,0,0.08)] flex flex-col font-sans border transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-white/50'}`}
             >
               <div className="flex justify-center pt-4 pb-2">
                 <div className={`w-12 h-1.5 rounded-full ${isDarkMode ? 'bg-gray-600' : 'bg-gray-300/80'}`} />
@@ -4007,7 +4012,7 @@ export default function Reader({
             transition={{ type: 'spring', stiffness: 250, damping: 27, mass: 0.86 }}
             style={{ transformOrigin: 'left bottom' }}
             className={cn(
-              "fixed left-5 right-5 bottom-5 z-[56] w-auto max-w-[456px] rounded-[24px] border backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)]",
+              "reader-qa fixed left-5 right-5 bottom-5 z-[56] w-auto max-w-[456px] rounded-[24px] border backdrop-blur-2xl shadow-[0_16px_48px_rgba(0,0,0,0.18)]",
               isDarkMode ? "bg-[#1B1D22]/88 border-[#5C6683]/28" : "bg-[#F9FAFC]/90 border-[#A9B5C8]/40",
             )}
           >
