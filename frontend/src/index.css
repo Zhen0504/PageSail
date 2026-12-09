@@ -485,20 +485,22 @@ body {
   .archive-view .section-header { width: 100%; }
 }
 
-/* 录音波纹：两个 span 各带两个伪元素，共 4 道波，每 0.7s 从麦克风向外推出一道；
+/* 录音波纹：两个 span 各带两个伪元素，共 4 道波，每 0.9s 从麦克风向外推出一道；
    边缘轻微变形 + 旋转，前快后缓地扩散、渐隐，模拟一层层涌出的海浪 */
 .voice-wave { position: absolute; inset: 5%; pointer-events: none; }
 .voice-wave::before, .voice-wave::after {
   content: ''; position: absolute; inset: 0; border-radius: 50%;
-  border: 1.5px solid #cdbdee9e;
+  border: calc(1.5px + var(--voice-level, 0) * 1.5px) solid
+    rgb(205 189 238 / calc(0.62 + var(--voice-level, 0) * 0.36));
   background: radial-gradient(circle closest-side,transparent 58%,#a996c924 80%,#b6a1dc5c 100%);
-  box-shadow: 0 0 22px #a996c973, inset 0 0 16px #b6a1dc40;
+  box-shadow: 0 0 calc(22px + var(--voice-level, 0) * 8px)
+    rgb(169 150 201 / calc(0.45 + var(--voice-level, 0) * 0.35)), inset 0 0 16px #b6a1dc40;
   transform: scale(.75); opacity: .6;
-  animation: voice-ripple 2.8s cubic-bezier(.2,.65,.35,1) infinite;
+  animation: voice-ripple 3.6s cubic-bezier(.2,.65,.35,1) infinite;
 }
-.voice-wave::after { animation-delay: -1.4s; }
-.voice-wave-inner::before { animation-delay: -.7s; }
-.voice-wave-inner::after { animation-delay: -2.1s; }
+.voice-wave::after { animation-delay: -1.8s; }
+.voice-wave-inner::before { animation-delay: -.9s; }
+.voice-wave-inner::after { animation-delay: -2.7s; }
 @keyframes voice-ripple {
   0% { transform: scale(.42) rotate(0deg); border-radius: 47% 53% 51% 49% / 52% 47% 53% 48%; opacity: 0; }
   14% { opacity: .95; }
@@ -506,6 +508,7 @@ body {
   100% { transform: scale(1.18) rotate(48deg); border-radius: 49% 51% 55% 45% / 55% 48% 52% 45%; opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .voice-wave { --voice-level: 0; }
   .voice-wave::before, .voice-wave::after { animation: none; }
   .tablet-sidebar, .tablet-drawer-shade { transition-duration: 0s; transition-delay: 0s; }
 }

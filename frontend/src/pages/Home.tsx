@@ -1,3 +1,4 @@
+import { startVoiceRippleMeter } from '../lib/voiceRippleMeter';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type TouchEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, Sparkles, X, Edit3, Link as LinkIcon, FileText, Mic, Aperture, Sun, Moon, HardDrive, Info, Clipboard, UploadCloud, RotateCcw, Keyboard, File as FileIcon, Check, Play, Headphones, Layers, AlertCircle, Inbox, EyeOff, SlidersHorizontal, ArrowUp } from 'lucide-react';
@@ -284,6 +285,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
   const [showScrollTop, setShowScrollTop] = useState(false);
   const replayingQueueRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceOrbRef = useRef<HTMLDivElement>(null);
+  const stopRippleMeterRef = useRef<(() => void) | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceMimeTypeRef = useRef('audio/webm');
@@ -467,6 +470,8 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
   };
 
   const stopVoiceStreamTracks = () => {
+    stopRippleMeterRef.current?.();
+    stopRippleMeterRef.current = null;
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     mediaStreamRef.current = null;
   };
@@ -1666,12 +1671,14 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
           setIsVoiceRecording(false);
         };
         recorder.onstop = () => {
+          if (mediaRecorderRef.current !== recorder) return;
           stopVoiceStreamTracks();
           mediaRecorderRef.current = null;
         };
 
         mediaRecorderRef.current = recorder;
         recorder.start(800);
+        if (voiceOrbRef.current) stopRippleMeterRef.current = startVoiceRippleMeter(stream, voiceOrbRef.current);
         setVoiceErrorMessage(null);
       } catch (error) {
         if (cancelled) {
@@ -2804,7 +2811,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
             </div>
 
             {/* Dynamic Ripple / Orb */}
-            <div className="voice-orb relative flex items-center justify-center w-64 h-64">
+            <div ref={voiceOrbRef} className="voice-orb relative flex items-center justify-center w-64 h-64">
               <span aria-hidden="true" className="voice-wave" />
               <span aria-hidden="true" className="voice-wave voice-wave-inner" />
               <div className="relative w-24 h-24 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 shadow-[0_0_30px_rgba(255,255,255,0.05)] flex items-center justify-center">
