@@ -1548,7 +1548,7 @@ export default function Reader({
       return;
     }
     const targetDoc = findDocumentById(docId);
-    if (!targetDoc || !targetDoc.raw_content?.trim()) {
+    if (!targetDoc) {
       showSourceJumpNotice('该来源文章不在本机，联网同步文档列表后才能打开');
       return;
     }
@@ -2660,7 +2660,9 @@ export default function Reader({
 
     let selectedHit: RagInlineHit | null = null;
     let phrase: string | null = null;
-    for (const hit of ragHits) {
+    // Keep current-document matches as a fallback when no related document can be highlighted.
+    const relatedFirst = [...ragHits].sort((a, b) => Number(a.doc_id === currentReadingDocumentId) - Number(b.doc_id === currentReadingDocumentId));
+    for (const hit of relatedFirst) {
       const candidate = pickHighlightPhrase(plainText, hit.content);
       if (candidate) {
         selectedHit = hit;
@@ -2685,7 +2687,7 @@ export default function Reader({
     const before = markdownText.slice(0, start);
     const after = markdownText.slice(start + phrase.length);
     const citationTitle = selectedHit.doc_id
-      ? `关联文档片段 · ${selectedHit.doc_id.slice(0, 8)}`
+      ? findDocumentById(selectedHit.doc_id)?.title || `关联文档片段 · ${selectedHit.doc_id.slice(0, 8)}`
       : '关联文档片段';
 
     return (

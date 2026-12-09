@@ -1512,6 +1512,12 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
           return;
         }
         retryCount += 1;
+        if (retryCount >= 5) {
+          setSelectedFile(current => current?.taskId === selectedFile.taskId
+            ? { ...current, status: 'failed', errorMessage: '暂时无法读取任务状态。可稍后在文档库刷新查看解析结果。' }
+            : current);
+          return;
+        }
         setQueueNoticeMessage('暂时无法查询解析状态，网络恢复后会继续检查。');
         retryTimer = window.setTimeout(poll, Math.min(30_000, 1800 * 2 ** Math.min(retryCount, 4)));
       }
