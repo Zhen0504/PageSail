@@ -339,11 +339,10 @@ export default function Player({
 
     const center = () => {
       const bounds = item.getBoundingClientRect();
-      const midpoint = container.clientHeight / 2;
+      const pane = container.getBoundingClientRect();
       const landscape = window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches;
-      const lift = landscape ? Math.min(item.offsetWidth / 2, Math.max(0, midpoint - item.offsetHeight / 2 - 24)) : 0;
-      const offset = bounds.top + bounds.height / 2
-        - container.getBoundingClientRect().top - (midpoint - lift);
+      const targetY = landscape ? window.innerHeight * 0.48 : pane.top + pane.height / 2;
+      const offset = bounds.top + bounds.height / 2 - targetY;
       container.scrollTo({ top: container.scrollTop + offset, behavior: hasCentered.current ? 'smooth' : 'instant' });
       hasCentered.current = true;
     };
