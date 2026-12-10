@@ -134,7 +134,11 @@ import {
 } from '../offline/userRagFeedback';
 import type { ImageAssetItem } from '../types/document';
 
+import { generateLocalPodcast, supportsLocalPodcast } from '../offline/localPodcast';
+
 type AnchoredTranscriptChunk = {
+  startTime?: number;
+  endTime?: number;
   id?: string;
   speaker?: string;
   text?: string;
@@ -1196,13 +1200,14 @@ const buildTranscriptFromAnchors = (
       typeof item.source_paragraph_index === 'number' && item.source_paragraph_index >= 0
         ? item.source_paragraph_index
         : index;
-    const startTime = index * 8;
+    const startTime = item.startTime ?? index * 8;
     normalizedTranscript.push({
       id: item.id?.trim() || String(index + 1),
       speaker: item.speaker?.trim() || '主持人',
       text,
       startTime,
-      endTime: startTime + 8,
+      endTime: item.endTime ?? startTime + 8,
+      measuredTiming: item.endTime !== undefined,
       sourceDocId: item.source_doc_id?.trim() || fallbackDocId,
       sourceParagraphId: item.source_paragraph_id?.trim() || null,
       sourceParagraphIndex: paragraphIndex,
@@ -3183,13 +3188,10 @@ export default function Reader({
       throw new Error('当前文档不可用');
     }
 
-    const cached = await getCachedAudioRecord('document', currentReadingDocument.id);
-    if (!cached) {
-      throw new Error('未找到本地播客缓存');
-    }
-
     const source = await resolvePreferredAudioSource('document', currentReadingDocument.id, null);
     if (signal.aborted) return;
+    const cached = source.record;
+    if (!cached) throw new Error('未找到本地播客缓存');
     setAudioData(
       source.playbackUrl,
       buildTranscriptFromAnchors(
@@ -3247,6 +3249,15 @@ export default function Reader({
     setPodcastModalCanGenerate(false);
     setPodcastModalOpen(true);
     try {
+      if (supportsLocalPodcast()) {
+        try {
+          await openCachedDocumentPodcastPlayer(signal);
+          return;
+        } catch {
+          if (signal.aborted) return;
+        }
+        if (!navigator.onLine) throw new Error('offline');
+      }
       const matched = await fetchLatestDocumentPodcast(currentReadingDocument.id, signal);
       if (signal.aborted) return;
 
@@ -3255,7 +3266,7 @@ export default function Reader({
         return;
       }
 
-      if (matched?.status === 'processing' || matched?.status === 'pending') {
+      if (!supportsLocalPodcast() && (matched?.status === 'processing' || matched?.status === 'pending')) {
         setPodcastModalTitle('播客正在生成中');
         setPodcastModalMessage('这篇文章的单篇伴读播客已在后台生成中，请稍后在本页再次点击耳机播放。');
         setPodcastModalCanGenerate(false);
@@ -3284,7 +3295,7 @@ export default function Reader({
       } catch {
         if (signal.aborted) return;
       }
-      if (message.startsWith('API request failed: 404 ')) {
+      if (supportsLocalPodcast() || message.startsWith('API request failed: 404 ')) {
         setPodcastModalTitle('生成本篇伴读播客');
         setPodcastModalMessage('当前文章还没有可播放播客，是否现在开始异步生成？');
         setPodcastModalCanGenerate(true);
@@ -3309,12 +3320,22 @@ export default function Reader({
     if (isPodcastLoading) {
       return;
     }
+    const controller = new AbortController();
+    if (podcastLookup.current) return;
+    podcastLookup.current = controller;
     setIsPodcastLoading(true);
     try {
       if (!currentReadingDocument?.id) {
         setPodcastModalTitle('当前文章暂不可生成');
         setPodcastModalMessage('请先进入真实上传文档，再使用单篇伴读播客能力。');
         setPodcastModalCanGenerate(false);
+        return;
+      }
+      if (supportsLocalPodcast()) {
+        if (!readingSourceContent.trim() || currentReadingDocument.content_is_preview)
+          throw new Error('请先打开并缓存完整正文，再生成伴读播客。');
+        await generateLocalPodcast(currentReadingDocument.id, readingTitle, readingBlocks, ttsPreferences.speechRate);
+        if (!controller.signal.aborted) await openCachedDocumentPodcastPlayer(controller.signal);
         return;
       }
       await generateDocumentPodcast(currentReadingDocument.id, {
@@ -3325,11 +3346,13 @@ export default function Reader({
       setPodcastModalTitle('已开始后台生成');
       setPodcastModalMessage('生成已提交。你可以继续阅读，稍后再次点击耳机即可播放。');
       setPodcastModalCanGenerate(false);
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted) return;
       setPodcastModalTitle('生成请求失败');
-      setPodcastModalMessage('请求未成功，请稍后重试。若网络正常，请检查后端服务状态。');
+      setPodcastModalMessage(error instanceof Error ? error.message : '生成失败，请稍后重试。');
       setPodcastModalCanGenerate(true);
     } finally {
+      if (podcastLookup.current === controller) podcastLookup.current = null;
       setIsPodcastLoading(false);
     }
   };
@@ -4408,7 +4431,7 @@ export default function Reader({
                   {podcastModalTitle}
                 </h3>
                 <p className={cn("mt-3 text-sm leading-7", isDarkMode ? "text-gray-300" : "text-gray-600")}>
-                  {podcastModalMessage}
+                  {supportsLocalPodcast() && podcastModalCanGenerate && podcastModalTitle !== '生成请求失败' ? '使用系统中文离线音色和设置中的语速，在本机生成本篇对谈。' : podcastModalMessage}
                 </p>
                 <div className="mt-6 flex items-center justify-end gap-2">
                   <button
@@ -4430,7 +4453,7 @@ export default function Reader({
                         "bg-gradient-ai text-white",
                       )}
                     >
-                      {isPodcastLoading ? '提交中...' : '立即生成'}
+                      {isPodcastLoading ? '生成中…' : '立即生成'}
                     </button>
                   )}
                 </div>

@@ -48,6 +48,7 @@ export type TranscriptItem = {
   endTime: number;
   speechUnits?: number;
   estimatedWeight?: number;
+  measuredTiming?: boolean;
   sourceDocId?: string | null;
   sourceParagraphId?: string | null;
   sourceParagraphIndex?: number | null;
@@ -275,7 +276,7 @@ const mergeDocumentListWithKnownFullContent = (
 };
 
 const alignTranscriptToDuration = (transcript: TranscriptItem[], duration: number): TranscriptItem[] => {
-  if (duration <= 0 || transcript.length === 0) {
+  if (duration <= 0 || transcript.length === 0 || transcript.every(item => item.measuredTiming)) {
     return transcript;
   }
 

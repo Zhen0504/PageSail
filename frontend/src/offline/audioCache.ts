@@ -282,6 +282,28 @@ export const cacheAudioFile = async (params: {
   return record;
 };
 
+export async function saveLocalPodcast(blob: Blob, metadata: Pick<AudioCacheRecord,
+  'ownerId' | 'title' | 'theme' | 'transcript' | 'scriptText' | 'durationSec'>) {
+  const blobKey = createBlobKey('document', metadata.ownerId) + '_' + crypto.randomUUID();
+  await putAudioBlobRecord(blobKey, { blob, mimeType: blob.type });
+  const record: AudioCacheRecord = { ...metadata, kind: 'document', blobKey, remoteUrl: '',
+    mimeType: blob.type, cachedAt: new Date().toISOString(), byteSize: blob.size };
+  const index = readAudioCacheIndex();
+  const next = [record, ...index.filter(item => item.kind !== 'document' || item.ownerId !== record.ownerId)].slice(0, 100);
+  try {
+    writeAudioCacheIndex(next);
+  } catch (error) {
+    await deleteAudioBlobRecord(blobKey);
+    throw error;
+  }
+  for (const old of index.filter(item => !next.includes(item))) {
+    await deleteAudioBlobRecord(old.blobKey);
+    const url = objectUrlStore.get(old.blobKey);
+    if (url) URL.revokeObjectURL(url);
+    objectUrlStore.delete(old.blobKey);
+  }
+}
+
 export const resolvePreferredAudioSource = async (
   kind: AudioCacheKind,
   ownerId: string,
