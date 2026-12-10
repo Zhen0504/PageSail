@@ -285,7 +285,7 @@ body {
   .settings-grid > :first-child, .settings-grid > :nth-child(n+4) { grid-column: 1 / -1; }
   .reading-controls > * { margin: 0; }
   .reading-controls > :nth-child(5) { grid-column: 2; grid-row: 1 / span 5; align-self: center; }
-  .audio-layout .grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .audio-layout .audio-stats { grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(8.5rem,1.4fr); }
 }
 @media (min-width: 1000px) and (orientation: landscape) {
   .library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -611,4 +611,33 @@ html[data-reader-route=exit]::view-transition-old(root) {
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-reader-route] { --route-x: 0px; --route-y: 0px; --route-time: 80ms; }
+}
+
+
+.audio-updated {
+  font-variant-numeric: tabular-nums;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 700px) and (min-height: 480px) {
+  .transcript-list { width: min(100%, 45rem); margin-inline: auto; }
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+  .transcript-lead { height: 1.5rem; }
+  .player-panes > section:last-child > div:first-child { height: 1.5rem; }
+  .transcript-list [aria-current="true"] { text-align: center; }
+}
+
+@media (min-width: 700px) and (orientation: portrait) {
+  .player-layout { height: 100dvh; }
+  .player-layout > header { padding-block: 1rem; }
+  .player-panes { grid-template-rows: clamp(13rem, 22dvh, 19rem) minmax(0, 1fr); }
+  .player-panes > section:first-child { gap: clamp(1rem, 2.2dvh, 2rem); }
+  .player-panes > section:first-child > div:first-child { height: clamp(4rem, 9dvh, 8rem); }
+  .player-panes h1 { margin-bottom: .75rem; font-size: clamp(1.5rem, 3vw, 1.875rem); }
+  .transcript-list { width: min(100%, 78vw, 45rem); }
+  .transcript-lead { height: 9dvh; }
+  .player-layout > footer { padding-block: 1rem max(1.75rem, env(safe-area-inset-bottom)); }
 }

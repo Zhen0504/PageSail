@@ -139,7 +139,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
             </button>
           </div>
 
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
+          <div className="audio-stats mt-4 grid gap-3 md:grid-cols-3">
             <div className={cn('rounded-2xl border p-4', isDarkMode ? 'border-white/8 bg-white/[0.03]' : 'border-black/5 bg-[#FAFAFC]')}>
               <div className={cn('text-[12px] uppercase tracking-[0.14em]', isDarkMode ? 'text-gray-500' : 'text-gray-400')}>缓存条数</div>
               <div className={cn('mt-2 text-base font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
@@ -154,7 +154,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
             </div>
             <div className={cn('rounded-2xl border p-4', isDarkMode ? 'border-white/8 bg-white/[0.03]' : 'border-black/5 bg-[#FAFAFC]')}>
               <div className={cn('text-[12px] uppercase tracking-[0.14em]', isDarkMode ? 'text-gray-500' : 'text-gray-400')}>最近更新</div>
-              <div className={cn('mt-2 text-base font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
+              <div className={cn('audio-updated mt-2 text-base font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
                 {formatDateTime(audioRecords[0]?.cachedAt)}
               </div>
             </div>

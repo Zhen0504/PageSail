@@ -613,9 +613,9 @@ export default function Player({
             className="flex-1 overflow-y-auto hide-scrollbar px-6 relative"
           >
             {/* Top Spacer */}
-            <div className="h-[40vh]" />
+            <div className="transcript-lead h-[40vh]" />
             
-            <div className="flex flex-col gap-6 pb-[40vh]">
+            <div className="transcript-list flex flex-col gap-6 pb-[40vh]">
               {showTranscriptDebugHints && currentAudioKind === 'document' && (
                 <div className="px-1">
                   <div
@@ -637,6 +637,7 @@ export default function Player({
                   <div 
                     key={item.id}
                     ref={isActive ? activeItemRef : null}
+                    aria-current={isActive ? 'true' : undefined}
                     onClick={() => void handleTranscriptTap(item)}
                     className={cn(
                       "p-5 rounded-3xl transition-all duration-500 cursor-pointer",
