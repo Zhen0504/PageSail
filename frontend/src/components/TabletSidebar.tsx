@@ -8,10 +8,11 @@ import { useAppStore } from '../store/useAppStore';
 const categories = [['全部', BookOpen], ['文本类', FileText], ['链接类', Link], ['文件类', Files]] as const;
 const destinations = [['tree', '知识图谱', Network], ['archive', '思想织锦', Layers], ['resources', '资源管理', HardDrive], ['settings', '偏好设置', SlidersHorizontal]] as const;
 
-export function TabletSidebar({ view, navigate, about }: {
-  view: AppView; navigate: (view: AppView) => void; about: () => void;
+export function TabletSidebar({ view, navigate, about, collapsed, onCollapse }: {
+  collapsed: boolean; onCollapse: (collapsed: boolean) => void; view: AppView; navigate: (view: AppView) => void; about: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [sliding, setSliding] = useState(false);
+  const setCollapsed = (value: boolean) => { setSliding(true); onCollapse(value); };
   const { documents, activeCategory, setCategory, toggleTheme, theme, isDrawerOpen, setDrawerOpen } = useAppStore();
   const hidden = new Set(readHiddenDocumentIds());
   const visible = documents.filter(doc => !hidden.has(doc.id));
@@ -20,7 +21,7 @@ export function TabletSidebar({ view, navigate, about }: {
   return <>
     <button data-open={isDrawerOpen} tabIndex={-1} className="tablet-drawer-shade" aria-label="关闭抽屉" onClick={closeDrawer} />
     <button className="sidebar-reopen" data-visible={collapsed && !isDrawerOpen} aria-label="展开侧边栏" onClick={() => setCollapsed(false)}><Aperture size={24}/></button>
-    <aside data-open={isDrawerOpen} className="tablet-sidebar" data-collapsed={collapsed && !isDrawerOpen} aria-label="主导航">
+    <aside data-sliding={sliding} onTransitionEnd={e => { if (e.target === e.currentTarget && e.propertyName === 'transform') setSliding(false); }} data-open={isDrawerOpen} className="tablet-sidebar" data-collapsed={collapsed && !isDrawerOpen} aria-label="主导航">
     <button aria-expanded={!collapsed || isDrawerOpen} aria-label='收起侧边栏' onClick={() => isDrawerOpen ? closeDrawer() : setCollapsed(!collapsed)}>
       <Aperture size={24}/><span className="nav-brand">页航<small>PageSail</small></span><PanelLeft size={20}/>
     </button>

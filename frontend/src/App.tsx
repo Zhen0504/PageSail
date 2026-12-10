@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, startTransition, lazy, Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { TabletSidebar } from './components/TabletSidebar';
 import { AboutDialog } from './components/AboutDialog';
 import Home from './pages/Home';
@@ -16,7 +17,8 @@ import {
   type AppView,
 } from './lib/navigation';
 
-const Reader = lazy(() => import('./pages/Reader'));
+const loadReader = () => import('./pages/Reader');
+const LazyReader = lazy(loadReader);
 const Player = lazy(() => import('./pages/Player'));
 const InsightTree = lazy(() => import('./pages/InsightTree'));
 const MindSyncArchive = lazy(() => import('./pages/MindSyncArchive'));
@@ -51,6 +53,7 @@ export default function App() {
     setCurrentReadingDocument,
     ensureDocumentDetail,
   } = useAppStore();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const showAbout = (open: boolean) => {
     if (open && !aboutOpen) {
@@ -173,6 +176,49 @@ export default function App() {
     }
   }, [currentView]);
 
+  const loadedReader = useRef<typeof import('./pages/Reader').default | null>(null);
+  const Reader = loadedReader.current ?? LazyReader;
+  const routeIntent = useRef(0);
+  const readerTransition = useRef<ViewTransition | null>(null);
+  const showView = useCallback(async (from: AppView, to: AppView) => {
+    const intent = ++routeIntent.current;
+    readerTransition.current?.skipTransition();
+    if (to === 'reader') loadedReader.current = (await loadReader()).default;
+    if (intent !== routeIntent.current) return;
+    const commit = () => {
+      if (intent === routeIntent.current) flushSync(() => setCurrentView(to));
+    };
+    if (from !== 'reader' && to !== 'reader') {
+      startTransition(() => setCurrentView(to));
+      return;
+    }
+    if (!document.startViewTransition) {
+      if (from === 'reader') {
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const shift = matchMedia('(orientation: landscape)').matches ? '36px 0' : '0 16px';
+        const exit = document.querySelector('.reader-page')?.animate(
+          [{ opacity: 1 }, { opacity: 0, translate: reduced ? '0 0' : shift }],
+          { duration: reduced ? 80 : 170, easing: 'ease-out' },
+        );
+        if (exit) await exit.finished.catch(() => {});
+      }
+      commit();
+      return;
+    }
+    const root = document.documentElement;
+    root.dataset.readerRoute = to === 'reader' ? 'enter' : 'exit';
+    const transition = document.startViewTransition(commit);
+    readerTransition.current = transition;
+    try {
+      await transition.finished;
+    } finally {
+      if (readerTransition.current === transition) {
+        delete root.dataset.readerRoute;
+        readerTransition.current = null;
+      }
+    }
+  }, []);
+
   const navigateTo = useCallback((nextView: AppView) => {
     const from = currentViewRef.current;
     if (from === nextView) {
@@ -191,24 +237,17 @@ export default function App() {
       }
     }
 
-    startTransition(() => setCurrentView(nextView));
-  }, []);
+    void showView(from, nextView);
+  }, [showView]);
 
   const backToTarget = useCallback((from: AppView, target: AppView, reason: 'history' | 'button' | 'fallback') => {
     return runTransition(async () => {
       if (from === 'reader') {
         const reader = document.querySelector<HTMLElement>('.reader-page');
         if (reader) reader.dataset.leaving = 'true';
-        const landscape = matchMedia('(orientation: landscape)').matches;
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const exit = reader?.animate(
-          [{ opacity: 1 }, { opacity: 0, translate: reduced ? '0 0' : landscape ? '12px 0' : '0 16px' }],
-          { duration: reduced ? 80 : 170, easing: 'ease-out', fill: 'forwards' },
-        );
-        if (exit) await exit.finished.catch(() => {});
       }
       await applyNavigationTransition({ from, to: target, reason });
-      startTransition(() => setCurrentView(target));
+      await showView(from, target);
       if (typeof window !== 'undefined' && reason !== 'history') {
         if (isHomeView(target)) {
           window.history.replaceState(getRootNavState(), '');
@@ -217,7 +256,7 @@ export default function App() {
         }
       }
     });
-  }, [runTransition]);
+  }, [runTransition, showView]);
 
   const requestBack = useCallback(() => {
     // Priority 1: close any open drawer/overlay before navigating back.
@@ -290,6 +329,8 @@ export default function App() {
           : navState.view;
 
       if (from === target) {
+        routeIntent.current++;
+        readerTransition.current?.skipTransition();
         return;
       }
 
@@ -337,7 +378,7 @@ export default function App() {
           className="hidden"
         />
       )}
-      {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar view={currentView} navigate={navigateTo} about={() => showAbout(true)} />}
+      {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar collapsed={sidebarCollapsed} onCollapse={setSidebarCollapsed} view={currentView} navigate={navigateTo} about={() => showAbout(true)} />}
       <div className="page-content" data-view={currentView}>
       {(currentView === 'home' || (currentView === 'reader' && readerOrigin.current === 'home')) && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={showAbout} />}
       <Suspense fallback={<RouteFallback />}>

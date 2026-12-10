@@ -1552,13 +1552,15 @@ export default function Reader({
     if (!nodes.length) return;
     const reader = column.closest<HTMLElement>('.reader-page');
     let width = window.innerWidth;
+    let height = window.innerHeight;
+    let tailSpace = 0;
     let frame = 0;
     let adjusting = false;
     let index = 0;
     let offset = 0;
     let atEnd = false;
     const capture = () => {
-      if (adjusting || reader?.dataset.leaving || width !== window.innerWidth) return;
+      if (adjusting || reader?.dataset.leaving || width !== window.innerWidth || height !== window.innerHeight) return;
       const guide = (document.querySelector('.reader-bar')?.getBoundingClientRect().bottom ?? 64) + 16;
       let low = 0;
       let high = nodes.length;
@@ -1569,23 +1571,37 @@ export default function Reader({
       }
       index = Math.max(0, low - 1);
       offset = nodes[index].getBoundingClientRect().top;
-      atEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3;
+      const remaining = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      if (tailSpace && remaining > tailSpace + 3) {
+        tailSpace = 0;
+        column.style.removeProperty('padding-bottom');
+      }
+      atEnd = window.scrollY > 0 && remaining <= (tailSpace ? 1 : 3);
       setOutlineIndex(atEnd ? nodes.length - 1 : index);
     };
     const settle = () => {
       cancelAnimationFrame(frame);
       adjusting = true;
       width = window.innerWidth;
+      height = window.innerHeight;
       const until = performance.now() + 250;
       const restore = () => {
-        if (atEnd) window.scrollTo(0, document.documentElement.scrollHeight);
-        else if (window.scrollY > 0) window.scrollBy(0, nodes[index].getBoundingClientRect().top - offset);
+        const naturalEnd = document.documentElement.scrollHeight - tailSpace - window.innerHeight;
+        const target = window.scrollY + nodes[index].getBoundingClientRect().top - offset;
+        // A taller viewport can clamp the scroll position before the anchored paragraph reaches
+        // the toolbar. Reserve just the missing space until the user scrolls back into the text.
+        const required = !atEnd && target > naturalEnd ? Math.ceil(target - naturalEnd) + 4 : 0;
+        if (required !== tailSpace) {
+          tailSpace = required;
+          column.style.paddingBottom = required ? required + 'px' : '';
+        }
+        window.scrollTo(0, atEnd ? document.documentElement.scrollHeight : target);
         if (performance.now() < until) frame = requestAnimationFrame(restore);
         else { adjusting = false; capture(); }
       };
       frame = requestAnimationFrame(restore);
     };
-    const resize = () => { if (width !== window.innerWidth) settle(); };
+    const resize = () => { if (width !== window.innerWidth || height !== window.innerHeight) settle(); };
     const interrupt = () => { cancelAnimationFrame(frame); adjusting = false; capture(); };
     const panelObserver = new MutationObserver(() => {
       if (window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches) settle();
@@ -1599,6 +1615,7 @@ export default function Reader({
     return () => {
       cancelAnimationFrame(frame);
       panelObserver.disconnect();
+      column.style.removeProperty('padding-bottom');
       window.removeEventListener('scroll', capture);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointerdown', interrupt);
