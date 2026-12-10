@@ -19,11 +19,11 @@ export function TabletSidebar({ view, navigate, about }: {
   const closeDrawer = () => setDrawerOpen(false);
   return <>
     <button data-open={isDrawerOpen} tabIndex={-1} className="tablet-drawer-shade" aria-label="关闭抽屉" onClick={closeDrawer} />
+    <button className="sidebar-reopen" data-visible={collapsed && !isDrawerOpen} aria-label="展开侧边栏" onClick={() => setCollapsed(false)}><Aperture size={24}/></button>
     <aside data-open={isDrawerOpen} className="tablet-sidebar" data-collapsed={collapsed && !isDrawerOpen} aria-label="主导航">
-    <button aria-expanded={!collapsed} aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'} onClick={() => isDrawerOpen ? closeDrawer() : setCollapsed(!collapsed)}>
-      {(!collapsed || isDrawerOpen) && <><Aperture size={24}/><span className="nav-brand">知境<small>PageSail</small></span></>}<PanelLeft size={20}/>
+    <button aria-expanded={!collapsed || isDrawerOpen} aria-label='收起侧边栏' onClick={() => isDrawerOpen ? closeDrawer() : setCollapsed(!collapsed)}>
+      <Aperture size={24}/><span className="nav-brand">页航<small>PageSail</small></span><PanelLeft size={20}/>
     </button>
-    {(!collapsed || isDrawerOpen) && <>
       <h2>资料库</h2>
       {categories.map(([name, Icon]) => <button key={name} aria-pressed={view === 'home' && name === activeCategory}
         onClick={() => { closeDrawer(); setCategory(name); navigate('home'); }}>
@@ -34,8 +34,7 @@ export function TabletSidebar({ view, navigate, about }: {
         {target === 'resources' && <h2>管理</h2>}
         <button aria-current={current === target ? 'page' : undefined} onClick={() => { closeDrawer(); navigate(target); }}><Icon size={20}/>{label}</button>
       </div>)}
-      <button onClick={() => { closeDrawer(); about(); }}><Info size={20}/>关于知境</button>
+      <button onClick={() => { closeDrawer(); about(); }}><Info size={20}/>关于页航</button>
       <button className="sidebar-theme" aria-pressed={theme === 'dark'} onClick={toggleTheme}>外观<span className="theme-track"><span>{theme === 'dark' ? <Moon size={13}/> : <Sun size={13}/>}</span></span></button>
-    </>}
   </aside></>;
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, startTransition, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, startTransition, lazy, Suspense } from 'react';
 import { TabletSidebar } from './components/TabletSidebar';
 import { AboutDialog } from './components/AboutDialog';
 import Home from './pages/Home';
@@ -163,12 +163,26 @@ export default function App() {
     return navTransitionRef.current;
   }, []);
 
+  const libraryScroll = useRef<number | null>(null);
+  const readerOrigin = useRef<AppView | null>(null);
+  useLayoutEffect(() => {
+    if (currentView === 'reader') window.scrollTo(0, 0);
+    if (currentView === 'home' && libraryScroll.current !== null) {
+      window.scrollTo(0, libraryScroll.current);
+      libraryScroll.current = null;
+    }
+  }, [currentView]);
+
   const navigateTo = useCallback((nextView: AppView) => {
     const from = currentViewRef.current;
     if (from === nextView) {
       return;
     }
 
+    if (nextView === 'reader') {
+      readerOrigin.current = from;
+      if (from === 'home') libraryScroll.current = window.scrollY;
+    }
     if (typeof window !== 'undefined') {
       if (isHomeView(nextView)) {
         window.history.replaceState(getRootNavState(), '');
@@ -182,6 +196,17 @@ export default function App() {
 
   const backToTarget = useCallback((from: AppView, target: AppView, reason: 'history' | 'button' | 'fallback') => {
     return runTransition(async () => {
+      if (from === 'reader') {
+        const reader = document.querySelector<HTMLElement>('.reader-page');
+        if (reader) reader.dataset.leaving = 'true';
+        const landscape = matchMedia('(orientation: landscape)').matches;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const exit = reader?.animate(
+          [{ opacity: 1 }, { opacity: 0, translate: reduced ? '0 0' : landscape ? '12px 0' : '0 16px' }],
+          { duration: reduced ? 80 : 170, easing: 'ease-out', fill: 'forwards' },
+        );
+        if (exit) await exit.finished.catch(() => {});
+      }
       await applyNavigationTransition({ from, to: target, reason });
       startTransition(() => setCurrentView(target));
       if (typeof window !== 'undefined' && reason !== 'history') {
@@ -241,6 +266,8 @@ export default function App() {
     }
     mountedRef.current = true;
     if (typeof window !== 'undefined') {
+      // The reader and library share the window scroller and restore their own positions.
+      window.history.scrollRestoration = 'manual';
       window.history.replaceState(getRootNavState(), '');
     }
   }, []);
@@ -311,8 +338,8 @@ export default function App() {
         />
       )}
       {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar view={currentView} navigate={navigateTo} about={() => showAbout(true)} />}
-      <div className="page-content">
-      {currentView === 'home' && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={showAbout} />}
+      <div className="page-content" data-view={currentView}>
+      {(currentView === 'home' || (currentView === 'reader' && readerOrigin.current === 'home')) && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={showAbout} />}
       <Suspense fallback={<RouteFallback />}>
         {currentView === 'reader' && <Reader onNavigate={navigateTo} onBack={requestBack} />}
         {currentView === 'player' && <Player onNavigate={navigateTo} onBack={requestBack} />}

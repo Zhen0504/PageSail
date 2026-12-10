@@ -55,6 +55,7 @@ export type TranscriptItem = {
 
 export type AudioKind = 'mind_sync' | 'document' | null;
 export type WormholeTarget = {
+  resumeReading?: boolean;
   docId: string;
   paragraphId?: string | null;
   paragraphIndex: number;

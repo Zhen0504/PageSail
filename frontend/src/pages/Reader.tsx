@@ -1,5 +1,5 @@
 import { ReaderOutlineContents } from '../components/ReaderOutlineContents';
-import { memo, useState, useEffect, useMemo, useRef, useCallback, type CSSProperties, type ReactNode } from 'react';
+import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
@@ -173,6 +173,7 @@ const READER_QA_ACTIONS: Array<{
 ];
 
 const FALLBACK_TITLE = '端侧大模型部署白皮书：重塑移动计算的未来';
+const NO_PARAGRAPHS: string[] = [];
 const FALLBACK_PARAGRAPHS = [
   '在过去的几年里，人工智能的重心主要集中在云端。巨大的算力池和海量的数据让云端模型变得无所不能。然而，随着用户对隐私、延迟和离线可用性的要求不断提高，将 AI 能力下放到边缘设备已成为不可逆转的趋势。',
   '端侧部署的核心挑战在于如何在极其有限的内存和功耗预算下，运行参数量庞大的模型。这需要我们在模型压缩、量化技术以及异构计算调度上取得突破。',
@@ -899,7 +900,7 @@ const buildReaderBlocks = (
 
     if (/^#{1,6}\s+/.test(firstLine)) {
       kind = 'heading';
-      level = Math.min(3, Math.max(1, (firstLine.match(/^#+/)?.[0].length || 1)));
+      level = firstLine.match(/^#+/)?.[0].length || 1;
     } else if (lines.length > 1 && lines.every((line) => /^\s*[-*+]\s+/.test(line))) {
       kind = 'unordered-list';
       items = lines.map((line) => line.replace(/^\s*[-*+]\s+/, '').trim()).filter(Boolean);
@@ -1417,7 +1418,7 @@ export default function Reader({
     ? FALLBACK_PARAGRAPHS
     : currentReadingDocument.document_type === 'voice_note'
       ? VOICE_NOTE_EMPTY_PARAGRAPHS
-      : [];
+      : NO_PARAGRAPHS;
   const readingBlocks = useMemo(
     () => buildReaderBlocks(readingSourceContent, readingTitle, readingFallbackParagraphs),
     [readingFallbackParagraphs, readingSourceContent, readingTitle],
@@ -1451,10 +1452,9 @@ export default function Reader({
           current.documentKey === renderDocumentKey
             ? current.limit
             : getInitialReaderRenderLimit(readingBlocks.length);
-        return {
-          documentKey: renderDocumentKey,
-          limit: updater(baseLimit),
-        };
+        const limit = updater(baseLimit);
+        if (current.documentKey === renderDocumentKey && current.limit === limit) return current;
+        return { documentKey: renderDocumentKey, limit };
       });
     },
     [readingBlocks.length, renderDocumentKey],
@@ -1539,6 +1539,72 @@ export default function Reader({
     });
     return true;
   };
+
+  const [outlineIndex, setOutlineIndex] = useState(0);
+  const readerColumn = useRef<HTMLDivElement>(null);
+  const columnPanel = isReaderQaOpen ? 'qa' : isOutlineOpen ? 'outline' : 'none';
+
+  // Track the line below the toolbar separately from the paragraph used for AI suggestions.
+  useLayoutEffect(() => {
+    const column = readerColumn.current;
+    if (!column) return;
+    const nodes = Array.from(column.querySelectorAll<HTMLElement>('[data-rag-paragraph]'));
+    if (!nodes.length) return;
+    const reader = column.closest<HTMLElement>('.reader-page');
+    let width = window.innerWidth;
+    let frame = 0;
+    let adjusting = false;
+    let index = 0;
+    let offset = 0;
+    let atEnd = false;
+    const capture = () => {
+      if (adjusting || reader?.dataset.leaving || width !== window.innerWidth) return;
+      const guide = (document.querySelector('.reader-bar')?.getBoundingClientRect().bottom ?? 64) + 16;
+      let low = 0;
+      let high = nodes.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (nodes[middle].getBoundingClientRect().top <= guide) low = middle + 1;
+        else high = middle;
+      }
+      index = Math.max(0, low - 1);
+      offset = nodes[index].getBoundingClientRect().top;
+      atEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3;
+      setOutlineIndex(atEnd ? nodes.length - 1 : index);
+    };
+    const settle = () => {
+      cancelAnimationFrame(frame);
+      adjusting = true;
+      width = window.innerWidth;
+      const until = performance.now() + 250;
+      const restore = () => {
+        if (atEnd) window.scrollTo(0, document.documentElement.scrollHeight);
+        else if (window.scrollY > 0) window.scrollBy(0, nodes[index].getBoundingClientRect().top - offset);
+        if (performance.now() < until) frame = requestAnimationFrame(restore);
+        else { adjusting = false; capture(); }
+      };
+      frame = requestAnimationFrame(restore);
+    };
+    const resize = () => { if (width !== window.innerWidth) settle(); };
+    const interrupt = () => { cancelAnimationFrame(frame); adjusting = false; capture(); };
+    const panelObserver = new MutationObserver(() => {
+      if (window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches) settle();
+    });
+    panelObserver.observe(column, { attributes: true, attributeFilter: ['data-panel'] });
+    capture();
+    window.addEventListener('scroll', capture, { passive: true });
+    window.addEventListener('resize', resize);
+    window.addEventListener('pointerdown', interrupt);
+    window.addEventListener('wheel', interrupt, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      panelObserver.disconnect();
+      window.removeEventListener('scroll', capture);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointerdown', interrupt);
+      window.removeEventListener('wheel', interrupt);
+    };
+  }, [readingBlocks, renderedBlockLimit]);
 
   const jumpToOutlineParagraph = (paragraphId: string) => {
     scrollToReaderParagraph(paragraphId);
@@ -1676,11 +1742,8 @@ export default function Reader({
   }, []);
 
   useEffect(() => {
-    if (!currentReadingDocumentId || !activeParagraphId) {
-      return;
-    }
-    const index = readingBlocks.findIndex((block) => block.id === activeParagraphId);
-    if (index < 0) {
+    const index = outlineIndex;
+    if (!currentReadingDocumentId || !readingBlocks[index]) {
       return;
     }
     // 切换文档时重置“已写 index”基线，避免与上一篇段号撞号被误去重。
@@ -1711,7 +1774,7 @@ export default function Reader({
       flushReadingPosition,
       READING_POSITION_WRITE_DEBOUNCE_MS,
     );
-  }, [activeParagraphId, currentReadingDocumentId, readingBlocks, readingTitle, flushReadingPosition]);
+  }, [outlineIndex, currentReadingDocumentId, readingBlocks, readingTitle, flushReadingPosition]);
 
   // 换文档 / 卸载前立即落盘待写位置，确保防抖窗口内的最后一次位置不丢失。
   useEffect(() => {
@@ -2640,6 +2703,15 @@ export default function Reader({
     const tryScrollToTarget = () => {
       const targetNode = findReaderParagraphNode(targetParagraphId);
       if (targetNode) {
+        if (pendingWormholeTarget.resumeReading) {
+          const bar = document.querySelector('.reader-bar')?.getBoundingClientRect().bottom ?? 64;
+          const top = targetRenderIndex === readingBlocks.length - 1
+            ? document.documentElement.scrollHeight
+            : window.scrollY + targetNode.getBoundingClientRect().top - bar - 12;
+          window.scrollTo(0, top);
+          clearPendingWormholeTarget();
+          return;
+        }
         targetNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
         targetNode.focus?.({ preventScroll: true });
         setWormholeParagraphId(targetParagraphId);
@@ -3561,7 +3633,7 @@ export default function Reader({
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-700 ease-in-out font-serif relative ${isDarkMode ? 'bg-[#151518] text-[#E0E0E0]' : 'bg-[#F9F8F6] text-[#2C2C2C]'}`}>
+    <div className={`reader-page min-h-screen transition-colors duration-700 ease-in-out font-serif relative ${isDarkMode ? 'bg-[#151518] text-[#E0E0E0]' : 'bg-[#F9F8F6] text-[#2C2C2C]'}`}>
       <AnimatePresence>
         {feedbackNotice ? (
           <motion.div
@@ -3630,13 +3702,14 @@ export default function Reader({
           <AnimatePresence>
             {isOutlineOpen && !isReaderQaOpen && readingBlocks.length > 0 && (
               <motion.div
-                initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -12 }}
+                transition={{ duration: 0.22, ease: [0.2, 0.75, 0.25, 1] }}
                 className={`reader-outline absolute top-14 right-0 w-72 max-h-[60vh] overflow-y-auto rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.15)] p-3 border backdrop-blur-2xl ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
               >
                 <ReaderOutlineContents key={renderDocumentKey} items={outlineItems} onJump={jumpToOutlineParagraph}
-                  activeId={activeParagraphId} blocks={readingBlocks} currentIndex={activeParagraphIndex} />
+                  activeId={readingBlocks[outlineIndex]?.id ?? null} blocks={readingBlocks} currentIndex={outlineIndex} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -3743,6 +3816,7 @@ export default function Reader({
       </motion.header>
 
       {/* Content */}
+      <div ref={readerColumn} className="reader-column" data-panel={columnPanel}>
       <main
         className={`pt-24 pb-32 px-6 ${resolveReadingWidthClass(readingPreferences.readingWidth)} mx-auto`}
         style={{ fontSize: `${fontSize}px` }}
@@ -3873,6 +3947,7 @@ export default function Reader({
           ) : null}
         </div> : null}
       </main>
+      </div>
       <div aria-hidden="true" className="reader-bottom-fade" />
 
       {renderRagDebugPanel()}
@@ -4046,9 +4121,9 @@ export default function Reader({
         {isReaderQaOpen ? (
           <motion.div
             key="reader-qa-expanded"
-            initial={{ opacity: 0, x: -10, y: 20, scale: 0.95 }}
+            initial={{ opacity: 0, x: window.innerWidth >= 1000 ? 18 : 0, y: window.innerWidth >= 1000 ? 0 : 16 }}
             animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -8, y: 14, scale: 0.97 }}
+            exit={{ opacity: 0, x: window.innerWidth >= 1000 ? 18 : 0, y: window.innerWidth >= 1000 ? 0 : 16 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
             style={{ transformOrigin: 'left bottom' }}
             className={cn(

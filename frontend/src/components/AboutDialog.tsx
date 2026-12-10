@@ -25,23 +25,23 @@ export function AboutDialog({ open, isDarkMode, onClose }: { open: boolean; isDa
               )}
               role="dialog"
               aria-modal="true"
-              aria-label="关于知境"
+              aria-label="关于页航"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <div className={cn("text-[11px] uppercase tracking-[0.28em]", isDarkMode ? "text-gray-500" : "text-gray-400")}>
-                    About ReadVerse
+                    About PageSail
                   </div>
-                  <h2 className="mt-2 text-xl font-semibold">关于知境</h2>
+                  <h2 className="mt-2 text-xl font-semibold">关于页航</h2>
                   <p className={cn("mt-2 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    知境 ReadVerse 是面向长文阅读、知识沉淀和音频伴读的个人阅读空间。
+                    页航 PageSail 是面向长文阅读、知识沉淀和音频伴读的个人阅读空间。
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onClose()}
                   className={cn("rounded-full p-2 transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}
-                  aria-label="关闭关于知境"
+                  aria-label="关闭关于页航"
                 >
                   <X className="h-5 w-5" />
                 </button>

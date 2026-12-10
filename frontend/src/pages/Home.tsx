@@ -31,6 +31,7 @@ import {
 import {
   formatReadSeconds,
   getMostRecentReadingProgress,
+  getReadingProgressByDocId,
   removeReadingProgress,
   type ReadingProgressEntry,
 } from '../offline/readingProgress';
@@ -1792,6 +1793,17 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
         return;
       }
       setCurrentReadingDocument(detailedDocument);
+      const saved = getReadingProgressByDocId(docId);
+      if (saved && saved.paragraphIndex > 0) {
+        setPendingWormholeTarget({
+          docId,
+          resumeReading: true,
+          paragraphId: saved.paragraphId,
+          paragraphIndex: saved.paragraphIndex,
+          paragraphPreview: saved.paragraphPreview,
+          triggeredAt: Date.now(),
+        });
+      }
       onNavigate('reader');
     }
   };
@@ -2028,6 +2040,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     if (continueReadingEntry.paragraphIndex > 0) {
       setPendingWormholeTarget({
         docId: detailedDocument.id,
+        resumeReading: true,
         paragraphId: continueReadingEntry.paragraphId,
         paragraphIndex: continueReadingEntry.paragraphIndex,
         paragraphPreview: continueReadingEntry.paragraphPreview,
@@ -3012,7 +3025,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
                   </button>
                   <button onClick={() => { setDrawerOpen(false); setIsAboutOpen(true); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-gray-800/50 text-gray-300' : 'hover:bg-gray-200/50 text-gray-700'}`}>
                     <Info className="w-5 h-5 opacity-70 flex-shrink-0" />
-                    <span className="text-[15px] font-medium truncate">关于知境</span>
+                    <span className="text-[15px] font-medium truncate">关于页航</span>
                   </button>
                 </div>
               </div>

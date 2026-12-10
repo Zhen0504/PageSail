@@ -267,7 +267,7 @@ body {
   .library-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
   .library-grid > * { min-width: 0; margin-block: 0; }
   .library-grid > button { grid-column: 1 / -1; }
-  .tablet-note, .tablet-import, [role="dialog"][aria-label="关于知境"] {
+  .tablet-note, .tablet-import, [role="dialog"][aria-label="关于页航"] {
     top: 50%; bottom: auto; translate: 0 -50%; width: calc(100% - 48px);
     max-height: calc(100dvh - 48px); overflow-y: auto; border-radius: 28px;
   }
@@ -291,7 +291,6 @@ body {
   .library-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .reader-qa { left: auto; right: 16px; top: 80px; bottom: 16px; width: min(35vw,400px); max-height: none; }
   .reader-qa > div > div:first-child { max-height: min(36dvh, 360px); }
-  div:has(> .reader-qa) > main { margin-right: calc(min(35vw,400px) + 32px); }
   .reader-outline { position: fixed; inset: 80px auto auto 16px; width: min(22vw,264px); }
   .player-panes { grid-template: 1fr / repeat(2,minmax(0,1fr)); }
   .player-panes > section + section { border-inline-start: 1px solid #8884; }
@@ -352,7 +351,6 @@ body {
   .dark .restore-list { background: #1c1c1e; border-color: #fff2; }
 }
 @media (min-width: 1000px) and (orientation: landscape) {
-  .reader-bar:has(.reader-outline) ~ main { margin-left: calc(min(22vw,264px) + max(32px,(100vw - 264px - 720px)/2)); }
   .graph-overlay { pointer-events: none; }
   .graph-overlay > :first-child { inset: 72px auto auto 0; width: 100%; height: 0; }
   .graph-inspector { pointer-events: auto; }
@@ -429,8 +427,8 @@ body {
   .library-search-trigger svg { color: #9ca3af; }
   .dark .library-search-trigger, .dark .search-results { background: #252529; color: #d1d5db; }
   .search-results { background: white; }
-  .page-content [role="dialog"][aria-label="关于知境"] { max-width: min(600px,calc(100vw - 48px)); }
-  .page-content [aria-label="关于知境"] p { overflow-wrap: break-word; }
+  .page-content [role="dialog"][aria-label="关于页航"] { max-width: min(600px,calc(100vw - 48px)); }
+  .page-content [aria-label="关于页航"] p { overflow-wrap: break-word; }
 
   .voice-screen {
     overflow-y: auto; gap: 14px; padding: max(24px,4dvh) 16px; justify-content: safe center;
@@ -567,3 +565,30 @@ body {
   .outline-track { display: block; flex-basis: 100%; height: 4px; background: #9994; border-radius: 4px; overflow: hidden; }
   .outline-track i { display: block; width: var(--read-percent); height: 100%; background: #8466d0; }
 }
+
+.sidebar-reopen { display: none; }
+.reader-page { animation: reader-enter 220ms cubic-bezier(.2,.75,.25,1); }
+@keyframes reader-enter {
+  from { opacity: 0; translate: var(--reader-enter-x,0px) var(--reader-enter-y,16px); }
+  to { opacity: 1; translate: 0 0; }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .reader-page { --reader-enter-x: 12px; --reader-enter-y: 0px; animation-duration: 200ms; }
+  .reader-column { transition: padding 220ms cubic-bezier(.2,.75,.25,1); }
+  .reader-column[data-panel="outline"] { padding-left: calc(min(22vw,264px) + 32px); }
+  .reader-column[data-panel="qa"] { padding-right: calc(min(35vw,400px) + 32px); }
+  .tablet-sidebar, .tablet-sidebar[data-collapsed=true] {
+    width: clamp(200px,19vw,272px); padding: 16px; bottom: max(12px, env(safe-area-inset-bottom));
+    transition: transform 220ms cubic-bezier(.2,.75,.25,1), visibility 0s linear, background-color var(--tablet-theme-duration) ease, color var(--tablet-theme-duration) ease;
+  }
+  .tablet-sidebar[data-collapsed=true] { transform: translateX(calc(-100% - 24px)); visibility: hidden; transition-delay: 0s,220ms,0s,0s; }
+  .sidebar-reopen[data-visible=true] { display: grid; place-items: center; position: fixed; left: 12px; top: max(12px,env(safe-area-inset-top)); width: 44px; height: 44px; z-index: 40; color: #7653be; border-radius: 14px; background: white; }
+  .dark .sidebar-reopen { background: #1c1c1e; }
+  .tablet-sidebar + .page-content { transition: margin-left 220ms cubic-bezier(.2,.75,.25,1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-page { --reader-enter-x: 0px; --reader-enter-y: 0px; animation-duration: 80ms; }
+  .reader-column, .tablet-sidebar, .tablet-sidebar + .page-content { transition-duration: 0s !important; }
+}
+
+.page-content[data-view="reader"] > .tablet-home { display: none; }

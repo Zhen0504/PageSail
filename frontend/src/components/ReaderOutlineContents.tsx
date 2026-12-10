@@ -11,7 +11,7 @@ type Props = {
 };
 
 export function ReaderOutlineContents({ items, blocks, currentIndex, activeId, onJump }: Props) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Map<string, boolean>>(() => new Map());
   const current = activeId ? Math.min(currentIndex + 1, blocks.length) : 0;
   const percent = blocks.length ? Math.round(100 * current / blocks.length) : 0;
   const headings = new Set(items.map(item => item.paragraphId));
@@ -20,17 +20,18 @@ export function ReaderOutlineContents({ items, blocks, currentIndex, activeId, o
     if (headings.has(blocks[i].id)) { activeHeading = blocks[i].id; break; }
   }
 
-  function toggle(id: string) {
-    setCollapsed(previous => {
-      const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const lineage: ReaderOutlineItem[] = [];
+  for (const item of items) {
+    while (lineage.length && lineage[lineage.length - 1].level >= item.level) lineage.pop();
+    lineage.push(item);
+    if (item.paragraphId === (activeHeading || items[0]?.paragraphId)) break;
   }
+  const activeBranch = new Set(lineage.map(item => item.paragraphId));
+  const isExpanded = (id: string) => expanded.get(id) ?? activeBranch.has(id);
+  const visibleHeading = lineage.find(item => !isExpanded(item.paragraphId))?.paragraphId ?? activeHeading;
 
   let hiddenBelow = Infinity;
-  const baseLevel = items.reduce((level, item) => Math.min(level, item.level), 3);
+  const baseLevel = items.reduce((level, item) => Math.min(level, item.level), 6);
   return <>
     <div className="px-2 pb-2 text-xs font-semibold opacity-70">文章目录</div>
     <div className="reader-outline-list">
@@ -38,12 +39,12 @@ export function ReaderOutlineContents({ items, blocks, currentIndex, activeId, o
       {items.map((item, index) => {
         if (item.level > hiddenBelow) return null;
         const parent = (items[index + 1]?.level ?? 0) > item.level;
-        const folded = collapsed.has(item.paragraphId);
+        const folded = !isExpanded(item.paragraphId);
         hiddenBelow = parent && folded ? item.level : Infinity;
         return <div key={item.paragraphId} className="outline-row" style={{ paddingInlineStart: (item.level - baseLevel) * 12 }}>
           {parent && <button aria-label={`${folded ? '展开' : '收起'}${item.title}`} aria-expanded={!folded}
-            onClick={() => toggle(item.paragraphId)}><ChevronRight size={16} style={{ transform: folded ? undefined : 'rotate(90deg)' }} /></button>}
-          <button aria-current={activeHeading === item.paragraphId ? 'location' : undefined}
+            onClick={() => setExpanded(previous => new Map(previous).set(item.paragraphId, folded))}><ChevronRight size={16} style={{ transform: folded ? undefined : 'rotate(90deg)' }} /></button>}
+          <button aria-current={visibleHeading === item.paragraphId ? 'location' : undefined}
             onClick={() => onJump(item.paragraphId)}>{item.title}</button>
         </div>;
       })}
