@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useState, type CSSProperties } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { ReaderOutlineItem } from '../lib/readerOutline';
 
@@ -19,6 +19,14 @@ export function ReaderOutlineContents({ items, blocks, currentIndex, activeId, o
   for (let i = current - 1; i >= 0; i--) {
     if (headings.has(blocks[i].id)) { activeHeading = blocks[i].id; break; }
   }
+
+  // Keep manually opened branches, but let the outline follow reading again at the next heading.
+  useLayoutEffect(() => {
+    setExpanded(previous => {
+      if (![...previous.values()].includes(false)) return previous;
+      return new Map([...previous].filter(([, open]) => open));
+    });
+  }, [activeHeading]);
 
   const lineage: ReaderOutlineItem[] = [];
   for (const item of items) {
