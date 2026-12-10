@@ -169,7 +169,6 @@ export default function App() {
   const libraryScroll = useRef<number | null>(null);
   const readerOrigin = useRef<AppView | null>(null);
   useLayoutEffect(() => {
-    if (currentView === 'reader') window.scrollTo(0, 0);
     if (currentView === 'home' && libraryScroll.current !== null) {
       window.scrollTo(0, libraryScroll.current);
       libraryScroll.current = null;
@@ -186,7 +185,9 @@ export default function App() {
     if (to === 'reader') loadedReader.current = (await loadReader()).default;
     if (intent !== routeIntent.current) return;
     const commit = () => {
-      if (intent === routeIntent.current) flushSync(() => setCurrentView(to));
+      if (intent !== routeIntent.current) return;
+      if (to === 'reader') window.scrollTo(0, 0);
+      flushSync(() => setCurrentView(to));
     };
     if (from !== 'reader' && to !== 'reader') {
       startTransition(() => setCurrentView(to));
@@ -379,7 +380,7 @@ export default function App() {
         />
       )}
       {!['reader', 'player', 'tree'].includes(currentView) && <TabletSidebar collapsed={sidebarCollapsed} onCollapse={setSidebarCollapsed} view={currentView} navigate={navigateTo} about={() => showAbout(true)} />}
-      <div className="page-content" data-view={currentView}>
+      <div className="page-content" data-fallback-motion={typeof document.startViewTransition !== 'function'} data-view={currentView}>
       {(currentView === 'home' || (currentView === 'reader' && readerOrigin.current === 'home')) && <Home onNavigate={navigateTo} isAboutOpen={aboutOpen} setIsAboutOpen={showAbout} />}
       <Suspense fallback={<RouteFallback />}>
         {currentView === 'reader' && <Reader onNavigate={navigateTo} onBack={requestBack} />}

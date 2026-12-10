@@ -1,3 +1,4 @@
+import { sheetMotion } from '../lib/sheetMotion';
 import { ReaderOutlineContents } from '../components/ReaderOutlineContents';
 import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type CSSProperties, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -1579,12 +1580,15 @@ export default function Reader({
       atEnd = window.scrollY > 0 && remaining <= (tailSpace ? 1 : 3);
       setOutlineIndex(atEnd ? nodes.length - 1 : index);
     };
-    const settle = () => {
+    const main = column.querySelector('main')!;
+    let mainLeft = main.getBoundingClientRect().left;
+    let translation: Animation | undefined;
+    const settle = (duringResize: boolean) => {
       cancelAnimationFrame(frame);
       adjusting = true;
       width = window.innerWidth;
       height = window.innerHeight;
-      const until = performance.now() + 250;
+      const until = performance.now() + (duringResize ? 250 : 0);
       const restore = () => {
         const naturalEnd = document.documentElement.scrollHeight - tailSpace - window.innerHeight;
         const target = window.scrollY + nodes[index].getBoundingClientRect().top - offset;
@@ -1599,12 +1603,28 @@ export default function Reader({
         if (performance.now() < until) frame = requestAnimationFrame(restore);
         else { adjusting = false; capture(); }
       };
-      frame = requestAnimationFrame(restore);
+      restore();
     };
-    const resize = () => { if (width !== window.innerWidth || height !== window.innerHeight) settle(); };
+    const resize = () => { if (width !== window.innerWidth || height !== window.innerHeight) {
+      translation?.cancel();
+      mainLeft = main.getBoundingClientRect().left;
+      settle(true);
+    } };
     const interrupt = () => { cancelAnimationFrame(frame); adjusting = false; capture(); };
     const panelObserver = new MutationObserver(() => {
-      if (window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches) settle();
+      const shift = new DOMMatrixReadOnly(getComputedStyle(main).transform === 'none' ? undefined : getComputedStyle(main).transform).m41;
+      translation?.cancel();
+      const nextLeft = main.getBoundingClientRect().left;
+      const distance = mainLeft + shift - nextLeft;
+      mainLeft = nextLeft;
+      if (!window.matchMedia('(min-width: 1000px) and (orientation: landscape)').matches) return;
+      settle(false);
+      if (distance && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        translation = main.animate(
+          [{ transform: `translateX(${distance}px)` }, { transform: 'translateX(0)' }],
+          { duration: 210, easing: 'cubic-bezier(.2,.7,.25,1)' },
+        );
+      }
     });
     panelObserver.observe(column, { attributes: true, attributeFilter: ['data-panel'] });
     capture();
@@ -1614,6 +1634,7 @@ export default function Reader({
     window.addEventListener('wheel', interrupt, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      translation?.cancel();
       panelObserver.disconnect();
       column.style.removeProperty('padding-bottom');
       window.removeEventListener('scroll', capture);
@@ -2684,7 +2705,7 @@ export default function Reader({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingWormholeTarget || !currentReadingDocument?.id) {
       return;
     }
@@ -2755,7 +2776,8 @@ export default function Reader({
       wormholeAnimationFrameRef.current = window.requestAnimationFrame(tryScrollToTarget);
     };
 
-    wormholeAnimationFrameRef.current = window.requestAnimationFrame(tryScrollToTarget);
+    if (pendingWormholeTarget.resumeReading) tryScrollToTarget();
+    else wormholeAnimationFrameRef.current = window.requestAnimationFrame(tryScrollToTarget);
 
     return () => {
       if (wormholeAnimationFrameRef.current) {
@@ -4082,14 +4104,12 @@ export default function Reader({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
               onClick={closeInsight}
               className="fixed inset-0 bg-black/20 z-[60]"
             />
             <motion.div 
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'tween', duration: 0.23, ease: [0.2, 0.75, 0.25, 1] }}
+              {...sheetMotion(matchMedia('(min-width: 1000px) and (orientation: landscape)').matches)}
               style={insightAnchor ? { '--insight-left': `${insightAnchor.right + 12}px`, '--insight-top': `${insightAnchor.top}px` } as CSSProperties : undefined}
               className={`reader-insight fixed bottom-0 left-0 right-0 max-w-[480px] mx-auto h-[55vh] backdrop-blur-2xl rounded-t-[32px] z-[61] shadow-[0_-10px_40px_rgba(0,0,0,0.08)] flex flex-col font-sans border transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-white/50'}`}
             >

@@ -1,3 +1,4 @@
+import { sheetMotion } from '../lib/sheetMotion';
 import { HomeCreateMenu } from '../components/HomeCreateMenu';
 import { startVoiceRippleMeter } from '../lib/voiceRippleMeter';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type TouchEvent } from 'react';
@@ -2482,10 +2483,11 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
             onClick={() => {
               if (activeFabPanel !== 'voice') setFabPanel(null);
             }}
-            className={`fixed inset-0 z-[60] backdrop-blur-md ${isDarkMode ? 'bg-black/40' : 'bg-black/20'}`}
+            className={`fixed inset-0 z-[60] ${isDarkMode ? 'bg-black/40' : 'bg-black/20'}`}
           />
         )}
       </AnimatePresence>
@@ -2494,10 +2496,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
       <AnimatePresence>
         {activeFabPanel === 'text' && (
           <motion.div 
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            {...sheetMotion(matchMedia('(min-width: 700px) and (min-height: 480px), (min-width: 1000px) and (orientation: landscape)').matches)}
             className={`tablet-note fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-[#F9F8F6]'}`}
           >
             <div className="flex justify-center pt-3 pb-1">
@@ -2599,10 +2598,7 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
       <AnimatePresence>
         {activeFabPanel === 'file' && (
           <motion.div 
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            {...sheetMotion(matchMedia('(min-width: 700px) and (min-height: 480px), (min-width: 1000px) and (orientation: landscape)').matches)}
             className={`tablet-import fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col p-6 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-white'}`}
           >
             <div className="flex justify-between items-center mb-6">
