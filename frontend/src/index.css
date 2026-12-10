@@ -626,6 +626,7 @@ html[data-reader-route=exit]::view-transition-old(root) {
 
 @media (min-width: 1000px) and (orientation: landscape) {
   .player-panes > section:last-child > div:first-child { height: 1.5rem; }
+  .transcript-tail { height: 100%; }
   .transcript-list [aria-current="true"] { text-align: center; }
 }
 
