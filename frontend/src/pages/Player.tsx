@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Download, MoreHorizontal, Play, Pause, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppStore } from '../store/useAppStore';
@@ -330,24 +330,41 @@ export default function Player({
     }
   };
 
-  // Auto-scroll to active item
-  useEffect(() => {
-    if (Date.now() < suppressAutoCenterUntilRef.current) {
-      return;
-    }
-    if (!isUserScrolling && activeItemRef.current && transcriptContainerRef.current) {
-      const container = transcriptContainerRef.current;
-      const item = activeItemRef.current;
-      
-      const containerCenter = container.clientHeight / 2;
-      const itemCenter = item.offsetTop + item.clientHeight / 2;
-      
-      container.scrollTo({
-        top: itemCenter - containerCenter,
-        behavior: 'smooth'
-      });
-    }
-  }, [activeTranscriptId, isUserScrolling]);
+  const centeredId = activeTranscriptId ?? transcript[0]?.id;
+  const hasCentered = useRef(false);
+  useLayoutEffect(() => {
+    const container = transcriptContainerRef.current;
+    const item = activeItemRef.current;
+    if (isUserScrolling || !container || !item) return;
+
+    const center = () => {
+      const bounds = item.getBoundingClientRect();
+      const offset = bounds.top + bounds.height / 2
+        - container.getBoundingClientRect().top - container.clientHeight / 2;
+      container.scrollTo({ top: container.scrollTop + offset, behavior: hasCentered.current ? 'smooth' : 'instant' });
+      hasCentered.current = true;
+    };
+    const delay = suppressAutoCenterUntilRef.current - Date.now();
+    const timer = delay > 0 ? window.setTimeout(center, delay) : undefined;
+    if (timer === undefined) center();
+
+    let width = container.clientWidth;
+    let height = container.clientHeight;
+    let itemHeight = item.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      if (width === container.clientWidth && height === container.clientHeight && itemHeight === item.offsetHeight) return;
+      width = container.clientWidth;
+      height = container.clientHeight;
+      itemHeight = item.offsetHeight;
+      if (Date.now() >= suppressAutoCenterUntilRef.current) center();
+    });
+    observer.observe(container);
+    observer.observe(item);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [centeredId, isUserScrolling, transcript]);
 
   const replayTranscriptItem = useCallback((item: typeof transcript[number]) => {
     suppressAutoCenterUntilRef.current = Date.now() + AUTO_CENTER_SUPPRESS_MS;
@@ -613,9 +630,9 @@ export default function Player({
             className="flex-1 overflow-y-auto hide-scrollbar px-6 relative"
           >
             {/* Top Spacer */}
-            <div className="transcript-lead h-[40vh]" />
+            <div aria-hidden="true" className="h-1/2" />
             
-            <div className="transcript-list flex flex-col gap-6 pb-[40vh]">
+            <div className="transcript-list flex flex-col gap-6">
               {showTranscriptDebugHints && currentAudioKind === 'document' && (
                 <div className="px-1">
                   <div
@@ -632,7 +649,7 @@ export default function Player({
                 </div>
               )}
               {transcript.map((item) => {
-                const isActive = item.id === activeTranscriptId;
+                const isActive = item.id === centeredId;
                 return (
                   <div 
                     key={item.id}
@@ -699,6 +716,7 @@ export default function Player({
                 );
               })}
             </div>
+            <div aria-hidden="true" className="h-1/2" />
           </div>
 
           {/* Bottom Blur Mask */}

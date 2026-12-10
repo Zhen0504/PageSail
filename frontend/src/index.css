@@ -625,7 +625,6 @@ html[data-reader-route=exit]::view-transition-old(root) {
 }
 
 @media (min-width: 1000px) and (orientation: landscape) {
-  .transcript-lead { height: 1.5rem; }
   .player-panes > section:last-child > div:first-child { height: 1.5rem; }
   .transcript-list [aria-current="true"] { text-align: center; }
 }
@@ -638,6 +637,5 @@ html[data-reader-route=exit]::view-transition-old(root) {
   .player-panes > section:first-child > div:first-child { height: clamp(4rem, 9dvh, 8rem); }
   .player-panes h1 { margin-bottom: .75rem; font-size: clamp(1.5rem, 3vw, 1.875rem); }
   .transcript-list { width: min(100%, 78vw, 45rem); }
-  .transcript-lead { height: 9dvh; }
   .player-layout > footer { padding-block: 1rem max(1.75rem, env(safe-area-inset-bottom)); }
 }
