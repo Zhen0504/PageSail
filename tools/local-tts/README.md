@@ -16,7 +16,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Tts.ps1 -Prompt
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Tts.ps1 -Text '窗边的薄荷长出了新叶。'
 ```
 
-看到 `Mode=cloud`、`Status=OK`、WAV 字节数和 UTC 到期时间即完成本次联调。每个有效请求合成一次，上传至私有桶的 `pagesail-temp-tts/` 前缀。签名有效期 900 秒，使用 STS 时还受凭据自身有效期限制。链接到期后对象仍保留，可从测试桶按此前缀清理。
+看到 `Mode=cloud`、`Status=OK`、WAV 字节数和 UTC 到期时间即完成本次联调。每个有效请求合成一次，上传至私有桶的 `podcast-test/` 前缀。签名有效期 900 秒，使用 STS 时还受凭据自身有效期限制。链接到期后对象仍保留，可从测试桶按此前缀清理。
 
 **离线验收**：终端一把 `-Prompt` 换成 `-Mock`，终端二使用同一条测试命令。模式显示 `mock`，下载 4,044 字节的静音 WAV。该模式仅依赖 Python 标准库。运行 `python -B -m unittest -v test_service` 可复核 HTTP 入参、上游请求、失败和链接过期。
 

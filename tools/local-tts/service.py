@@ -110,7 +110,7 @@ class Cloud:
             raise ValueError("Missing configuration: " + ", ".join(missing))
         import oss2
         self.api_key = None if oss_only else clean_api_key(os.environ[names[0]])
-        self.prefix = os.getenv("OSS_OBJECT_PREFIX", "pagesail-temp-tts").strip("/")
+        self.prefix = os.getenv("OSS_OBJECT_PREFIX", "podcast-test").strip("/")
         bucket = os.environ[names[3]].strip()
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
             raise ValueError("Invalid OSS_BUCKET_NAME")

@@ -40,7 +40,7 @@ class IntegrationTests(unittest.TestCase):
         self.cloud.endpoint = "https://example.invalid/tts"
         self.cloud.api_key = "unit-test-placeholder"
         self.cloud.bucket = Stub()
-        self.cloud.prefix = "pagesail-temp-tts"
+        self.cloud.prefix = "podcast-test"
         self.audio = service.Mock(0).synthesize("样本")
 
     def test_cloud_sequence(self):
@@ -54,7 +54,7 @@ class IntegrationTests(unittest.TestCase):
                                 "input": {"text": "测试。", "voice": "Cherry", "language_type": "Chinese"}})
         self.assertTrue(upstream.call_args_list[1].args[0].startswith("https://"))
         key, data = self.cloud.bucket.put_object.call_args.args
-        self.assertTrue(key.startswith("pagesail-temp-tts/"))
+        self.assertTrue(key.startswith("podcast-test/"))
         self.assertEqual(data, self.audio)
         self.cloud.bucket.sign_url.assert_called_once_with("GET", key, service.TTL)
         self.assertEqual(reply["playback_url"], self.cloud.bucket.sign_url.return_value)
