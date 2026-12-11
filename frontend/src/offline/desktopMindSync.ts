@@ -20,11 +20,18 @@ export async function desktopArchives() {
   const rows = read();
   for (const item of rows) {
     if (item.archive_id === active) continue;
-    if (item.status === 'pending' || item.status === 'ready') {
+    const previouslyMisclassified = item.status === 'failed' && item.duration_sec > 0
+      && item.error_message === '本地生成中断或音频已移除，请重试。';
+    if (item.status === 'pending' || item.status === 'ready' || previouslyMisclassified) {
       const record = await getCachedAudioRecord('mind_sync', item.archive_id);
       if (record && item.status === 'ready') continue;
-      Object.assign(item, record ? { status: 'ready', duration_sec: record.durationSec } :
-        { status: 'failed', error_message: '本地生成中断或音频已移除，请重试。' });
+      if (record) {
+        Object.assign(item, { status: 'ready', duration_sec: record.durationSec, error_message: null });
+      } else if (item.status === 'ready' || previouslyMisclassified) {
+        Object.assign(item, { status: 'audio_removed', error_message: null });
+      } else {
+        Object.assign(item, { status: 'failed', error_message: '本地生成中断，请重试。' });
+      }
       save(item);
     }
   }
@@ -75,7 +82,7 @@ export async function autoDesktopArchive(p: AutoMindSyncTriggerRequest): Promise
 }
 export async function retryDesktopArchive(id: string) {
   const item = (await desktopArchives()).find(r => r.archive_id === id);
-  if (!item || item.status !== 'failed' || active) throw new Error('当前无法重试，请稍后再试。');
+  if (!item || !['failed', 'audio_removed'].includes(item.status) || active) throw new Error('当前无法重试，请稍后再试。');
   const pending = {...item,status:'pending',error_message:null};
   save(pending);
   return start(pending);

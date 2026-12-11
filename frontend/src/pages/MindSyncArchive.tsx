@@ -639,7 +639,7 @@ export default function MindSyncArchive({
                           : '已就绪，可播放'
                         : item.status === 'pending'
                           ? '生成中'
-                          : '生成失败'}
+                          : item.status === 'audio_removed' ? '本地音频已移除' : '生成失败'}
                     </p>
                     {item.status === 'failed' && (
                       <p className={cn(
@@ -650,7 +650,7 @@ export default function MindSyncArchive({
                       </p>
                     )}
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {item.status === 'failed' && (
+                      {(item.status === 'failed' || item.status === 'audio_removed') && (
                         <button
                           onClick={(event) => {
                             event.stopPropagation();
@@ -665,7 +665,7 @@ export default function MindSyncArchive({
                               : "bg-red-50 border-red-300/55 text-red-700 hover:bg-red-100"
                           )}
                         >
-                          {retryingArchiveId === item.archive_id ? '重试中...' : '重试生成'}
+                          {retryingArchiveId === item.archive_id ? '重试中...' : item.status === 'audio_removed' ? '重新生成' : '重试生成'}
                         </button>
                       )}
                       <button
