@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isTemporaryPodcast } from '../lib/podcastBackend';
 import { motion } from 'motion/react';
-import { ArrowLeft, BookOpen, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, Phone, Square, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAppStore } from '../store/useAppStore';
 import {
@@ -14,6 +14,7 @@ import {
   type ReadingWidth,
 } from '../lib/readingPreferences';
 import { ANSWER_LENGTH_OPTIONS, EVIDENCE_DENSITY_OPTIONS } from '../lib/readerQaPreferences';
+import { PodcastPicker, speedOptions } from '../components/PodcastPicker';
 import { podcastVoices } from '../lib/ttsPreferences';
 
 type SettingsSectionMeta = {
@@ -54,6 +55,9 @@ export default function Settings({ onBack }: { onBack: () => void }) {
   const [playingPreview, setPlayingPreview] = useState('');
   const [previewError, setPreviewError] = useState('');
   useEffect(() => () => { preview.current?.pause(); }, []);
+  useEffect(() => {
+    if (preview.current) preview.current.playbackRate = ttsPreferences.playbackRate;
+  }, [ttsPreferences.playbackRate]);
   function stopPreview() {
     preview.current?.pause();
     preview.current = null;
@@ -66,6 +70,9 @@ export default function Settings({ onBack }: { onBack: () => void }) {
     if (wasPlaying) return;
     useAppStore.getState().pausePlayback();
     const audio = new Audio(import.meta.env.BASE_URL + 'voice-previews/' + encodeURIComponent(voice) + '.mp3');
+    audio.defaultPlaybackRate = ttsPreferences.playbackRate;
+    audio.playbackRate = ttsPreferences.playbackRate;
+    audio.preservesPitch = true;
     preview.current = audio;
     setPlayingPreview(host);
     audio.onended = () => { if (preview.current === audio) stopPreview(); };
@@ -355,7 +362,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
                 朗读与播客
               </h2>
               <p className={cn('mt-1 text-sm leading-6', isDarkMode ? 'text-gray-400' : 'text-gray-600')}>
-                {isTemporaryPodcast ? "选择两位主持人的音色，生成下一篇伴读时使用。" : "播放时可在播放器右上角调整倍速。"}
+                {isTemporaryPodcast ? "选择两位主持人的音色，生成下一篇伴读时使用。" : "播放时也可在控制区右侧调整倍速。"}
               </p>
             </div>
             <div
@@ -368,17 +375,26 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             </div>
           </div>
           <div className="mt-4 space-y-5">
-            {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => (
-              <div key={host} className="space-y-2">
-                <label htmlFor={host} className="block text-sm font-medium">单篇伴读 · 主持人 {host === 'hostA' ? 'A' : 'B'}</label>
-                <select id={host} value={ttsPreferences[host]} className="w-full rounded-lg border border-current/20 bg-transparent px-3 py-2"
-                  onChange={e => { stopPreview(); updateTtsPreferences({ [host]: e.target.value }); }}>
-                  {podcastVoices.map(v => <option key={v.id} value={v.id}>{v.name} {v.id}（{v.gender}）</option>)}
-                </select>
-                <button type="button" className="rounded-full border border-current/20 px-3 py-1 text-xs"
-                  onClick={() => void playPreview(host, ttsPreferences[host])}>{playingPreview === host ? '停止试听' : '试听音色'}</button>
-              </div>
-            ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-medium">播放与试听倍速</span>
+              <PodcastPicker compact label="播放与试听倍速" value={String(ttsPreferences.playbackRate)} options={speedOptions}
+                onChange={value => updateTtsPreferences({ playbackRate: Number(value) })} />
+            </div>
+            {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => {
+              const label = '主持人 ' + (host === 'hostA' ? 'A' : 'B');
+              const listening = playingPreview === host;
+              return <div key={host} className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-sm font-medium">{label}</span>
+                <PodcastPicker label={label} value={ttsPreferences[host]}
+                  options={podcastVoices.map(v => ({ value: v.id, label: v.name + ' ' + v.id + '（' + v.gender + '）' }))}
+                  onChange={value => { stopPreview(); updateTtsPreferences({ [host]: value }); }} />
+                <button type="button" aria-label={(listening ? '停止试听' : '试听') + label} aria-pressed={listening}
+                  className="grid h-10 w-10 place-items-center rounded-full bg-[#F0EDF5] text-[#695389] [.dark_&]:bg-white/8 [.dark_&]:text-[#D6BCFA]"
+                  onClick={() => void playPreview(host, ttsPreferences[host])}>
+                  {listening ? <Square size={16} /> : <Phone size={18} />}
+                </button>
+              </div>;
+            })}
             {previewError && <p role="status" className="text-xs">{previewError}</p>}
 
             {isTemporaryPodcast && (<button

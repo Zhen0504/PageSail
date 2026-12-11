@@ -1,6 +1,6 @@
 import { podcastOwner } from '../lib/podcastBackend';
 import { AnimatePresence, motion } from 'motion/react';
-import { playbackRates } from '../lib/ttsPreferences';
+import { PodcastPicker, speedOptions } from '../components/PodcastPicker';
 import { Check, ChevronDown, Download, MoreHorizontal, Play, Pause, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { CSSProperties } from 'react';
@@ -573,10 +573,7 @@ export default function Player({
           <span className={cn("text-[10px] font-bold uppercase tracking-[0.2em]", isDarkMode ? "text-gray-500" : "text-gray-400")}>AUDIO DIGEST</span>
         </div>
         <div className="relative flex items-center gap-2" ref={menuContainerRef}>
-          <select aria-label="播放倍速" value={playbackRate} onChange={e => updateTtsPreferences({ playbackRate: Number(e.target.value) })}
-            className="rounded-full border border-current/20 bg-transparent px-2 py-1 text-xs tabular-nums">
-            {playbackRates.map(rate => <option key={rate} value={rate}>{rate === 1 ? '1.0' : rate}×</option>)}
-          </select>
+
           <button
             onClick={() => setIsMenuOpen((open) => !open)}
             className={cn("p-2 -mr-2 rounded-full transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}
@@ -792,7 +789,7 @@ export default function Player({
               {audioError}
             </p>
           )}
-          <div className="flex items-center justify-center gap-12">
+          <div className="relative flex items-center justify-center gap-[clamp(0.5rem,4vw,3rem)]">
             <button 
               onClick={() => {
                 const newTime = Math.max(0, currentTime - 15);
@@ -826,6 +823,10 @@ export default function Player({
             >
               <RotateCw className="w-6 h-6 stroke-[1.5]" />
             </button>
+            <div className="absolute right-0">
+              <PodcastPicker compact label="播放倍速" value={String(playbackRate)} options={speedOptions}
+                onChange={value => updateTtsPreferences({ playbackRate: Number(value) })} />
+            </div>
           </div>
         </div>
       </footer>
