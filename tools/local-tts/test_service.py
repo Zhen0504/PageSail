@@ -1,6 +1,7 @@
 """Offline HTTP integration tests, including the cloud adapter with fake transports."""
 import io
 import json
+import struct
 import threading
 import time
 import unittest
@@ -57,6 +58,23 @@ class IntegrationTests(unittest.TestCase):
         self.cloud.bucket.sign_url.assert_called_once_with("GET", key, service.TTL)
         self.assertEqual(reply["playback_url"], self.cloud.bucket.sign_url.return_value)
         self.assertEqual(reply["expires_in_seconds"], service.TTL)
+
+    def test_streaming_wav_published_with_exact_sizes(self):
+        stream = bytearray(self.audio)
+        struct.pack_into("<I", stream, 4, 0x7fffffbf)
+        struct.pack_into("<I", stream, 40, 0x7fffff9b)
+        result = {"output": {"audio": {"url": "https://example.aliyuncs.com/result.wav"}}}
+        self.cloud.bucket.sign_url.return_value = "https://example.invalid/audio"
+        with running(self.cloud) as base, patch("service.urlopen", side_effect=[
+                io.BytesIO(json.dumps(result).encode()), io.BytesIO(stream)]):
+            post(base, "测试")
+        self.assertEqual(self.cloud.bucket.put_object.call_args.args[1], self.audio)
+        with self.assertRaises(ValueError):
+            service.prepare_wav(stream[:-1])
+
+    def test_truncated_regular_wav_rejected(self):
+        with self.assertRaises(ValueError):
+            service.prepare_wav(self.audio[:-2])
 
     def test_blank_skips_providers(self):
         with running(self.cloud) as base, patch("service.urlopen") as upstream:
