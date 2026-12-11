@@ -21,7 +21,7 @@ function excerpt(text: string, fallback: string, limit: number) {
 }
 
 export function buildMindSyncScript(docs: DocumentItem[], manual: boolean) {
-  if (!docs.length) return { theme: '阅读空窗期回顾（0篇）', lines: ['欢迎来到知境ReadVerse。','你最近还没有新增阅读记录。','建议先导入一篇长文，我们会在下一期生成真正的思想织锦。'] };
+  if (!docs.length) return { theme: '阅读空窗期回顾（0篇）', lines: ['欢迎收听页航 PageSail 的思想织锦。','你最近还没有新增阅读记录。','建议先导入一篇长文，我们会在下一期生成真正的思想织锦。'] };
   const counts = new Map<string, number>();
   function count(text: string, weight: number) {
     for (const token of [...(text.match(/[\u4e00-\u9fff]{2,12}/g) || []), ...(text.match(/[a-zA-Z]{4,16}/g) || [])]) {
@@ -42,7 +42,7 @@ export function buildMindSyncScript(docs: DocumentItem[], manual: boolean) {
   }).join('；');
   const [a,b,c] = keywords;
   return { theme: (manual ? '强制重算' : '自动汇总') + '认知主题：' + keywords.join('、'), lines: [
-    '欢迎来到知境ReadVerse，本期进入你的思想织锦回顾。',
+    '欢迎收听页航 PageSail 的思想织锦。',
     `我们聚合了最近的${docs.length}篇阅读，主题聚焦在${a}、${b}与${c}。`,
     '高频出现的文章包括：' + titles + '。',
     '关键洞察可以浓缩为：' + highlights + '。',
