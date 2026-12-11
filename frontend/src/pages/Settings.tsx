@@ -375,10 +375,15 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             </div>
           </div>
           <div className="mt-4 space-y-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-sm font-medium">播放与试听倍速</span>
-              <PodcastPicker compact label="播放与试听倍速" value={String(ttsPreferences.playbackRate)} options={speedOptions}
-                onChange={value => updateTtsPreferences({ playbackRate: Number(value) })} />
+            <div className="space-y-2">
+              <span id="podcast-speed-label" className="text-sm font-medium">播放与试听倍速</span>
+              <div role="group" aria-labelledby="podcast-speed-label" className={segmentGroupClass}>
+                {speedOptions.map(({ value, label }) => (
+                  <button key={value} type="button" aria-pressed={ttsPreferences.playbackRate === Number(value)}
+                    className={segmentClass(ttsPreferences.playbackRate === Number(value))}
+                    onClick={() => updateTtsPreferences({ playbackRate: Number(value) })}>{label}</button>
+                ))}
+              </div>
             </div>
             {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => {
               const label = '主持人 ' + (host === 'hostA' ? 'A' : 'B');

@@ -70,9 +70,9 @@ export function PodcastPicker({ label, value, options, onChange, compact }: Prop
     {open && createPortal(<div className="fixed inset-0 z-[200] bg-black/10" onClick={close}>
       <div role="dialog" aria-modal="true" aria-label={label} ref={panel} onClick={e => e.stopPropagation()}
         className={'fixed overflow-y-auto overscroll-contain rounded-2xl border border-black/5 bg-white p-2 text-gray-800 shadow-xl [.dark_&]:border-white/10 [.dark_&]:bg-[#232326] [.dark_&]:text-gray-100 ' + (compact ? 'w-36' : 'w-52')}>
-        <div className="flex items-center justify-between px-2 text-xs text-gray-500 [.dark_&]:text-gray-400">
+        {!compact && <div className="flex items-center justify-between px-2 text-xs text-gray-500 [.dark_&]:text-gray-400">
           {label}<button aria-label="关闭" className="rounded-full p-2" onClick={close}><X size={15} /></button>
-        </div>
+        </div>}
         {options.map(o => <button key={o.value} type="button" aria-pressed={o.value === value}
           className={'flex min-h-10 w-full items-center justify-between rounded-xl px-3 text-sm ' + (o.value === value ? 'bg-[#F0EDF7] text-[#694E92] [.dark_&]:bg-white/10 [.dark_&]:text-[#D6BCFA]' : '')}
           onClick={() => { onChange(o.value); close(); }}>{o.label}{o.value === value && <Check size={15} />}</button>)}
