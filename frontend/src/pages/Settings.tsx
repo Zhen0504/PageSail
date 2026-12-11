@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isTemporaryPodcast } from '../lib/podcastBackend';
 import { motion } from 'motion/react';
-import { ArrowLeft, BookOpen, Phone, Square, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowLeft, BookOpen, Play, Square, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAppStore } from '../store/useAppStore';
 import {
@@ -14,7 +14,7 @@ import {
   type ReadingWidth,
 } from '../lib/readingPreferences';
 import { ANSWER_LENGTH_OPTIONS, EVIDENCE_DENSITY_OPTIONS } from '../lib/readerQaPreferences';
-import { PodcastPicker, speedOptions } from '../components/PodcastPicker';
+import { PodcastPicker, VoiceLabel, speedOptions } from '../components/PodcastPicker';
 import { podcastVoices } from '../lib/ttsPreferences';
 
 type SettingsSectionMeta = {
@@ -349,16 +349,16 @@ export default function Settings({ onBack }: { onBack: () => void }) {
 
         <section
           className={cn(
-            'rounded-[28px] border p-5 backdrop-blur-xl',
+            'rounded-[28px] border p-6 backdrop-blur-xl',
             isDarkMode ? 'border-white/8 bg-[#1C1C1E]/82' : 'border-black/5 bg-white/88',
           )}
         >
-          <div className="flex items-start justify-between">
+          <div className="flex items-start gap-3">
             <div>
               <p className={cn('text-[11px] uppercase tracking-[0.28em]', isDarkMode ? 'text-gray-500' : 'text-gray-400')}>
                 TTS & Podcast
               </p>
-              <h2 className={cn('mt-2 text-base font-semibold', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
+              <h2 className={cn('mt-1 text-base font-semibold', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
                 朗读与播客
               </h2>
               <p className={cn('mt-1 text-sm leading-6', isDarkMode ? 'text-gray-400' : 'text-gray-600')}>
@@ -367,11 +367,11 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             </div>
             <div
               className={cn(
-                'flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+                'order-first flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl',
                 isDarkMode ? 'bg-white/6 text-[#D6BCFA]' : 'bg-[#F4F0FF] text-[#6B46C1]',
               )}
             >
-              <Headphones className="h-5 w-5" />
+              <Headphones size={18} />
             </div>
           </div>
           <div className="mt-4 space-y-5">
@@ -388,16 +388,22 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => {
               const label = '主持人 ' + (host === 'hostA' ? 'A' : 'B');
               const listening = playingPreview === host;
-              return <div key={host} className="flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-sm font-medium">{label}</span>
-                <PodcastPicker label={label} value={ttsPreferences[host]}
-                  options={podcastVoices.map(v => ({ value: v.id, label: v.name + ' ' + v.id + '（' + v.gender + '）' }))}
-                  onChange={value => { stopPreview(); updateTtsPreferences({ [host]: value }); }} />
-                <button type="button" aria-label={(listening ? '停止试听' : '试听') + label} aria-pressed={listening}
-                  className="grid h-10 w-10 place-items-center rounded-full bg-[#F0EDF5] text-[#695389] [.dark_&]:bg-white/8 [.dark_&]:text-[#D6BCFA]"
-                  onClick={() => void playPreview(host, ttsPreferences[host])}>
-                  {listening ? <Square size={16} /> : <Phone size={18} />}
-                </button>
+              const selected = podcastVoices.find(v => v.id === ttsPreferences[host])!;
+              return <div key={host} className="space-y-2 border-t border-black/5 pt-4 [.dark_&]:border-white/10">
+                <div className="text-sm font-medium">{label}</div>
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1 rounded-[14px] border-[1.5px] border-[#6B46C1] bg-[#F4F0FF] px-3 py-2.5 text-[#6B46C1] [.dark_&]:bg-[#332840] [.dark_&]:text-[#D6BCFA]">
+                    <VoiceLabel name={selected.name + ' ' + selected.id} gender={selected.gender} />
+                  </div>
+                  <button type="button" aria-label={(listening ? '停止试听' : '试听') + label} aria-pressed={listening}
+                    className="grid size-[34px] shrink-0 place-items-center rounded-full bg-[#F4F0FF] text-[#6B46C1] [.dark_&]:bg-white/8 [.dark_&]:text-[#D6BCFA]"
+                    onClick={() => void playPreview(host, ttsPreferences[host])}>
+                    {listening ? <Square size={14} fill="currentColor" /> : <Play size={12} fill="currentColor" className="ml-px" />}
+                  </button>
+                  <PodcastPicker label={'选择' + label} value={ttsPreferences[host]}
+                    options={podcastVoices.map(v => ({ value: v.id, label: v.name + ' ' + v.id, gender: v.gender }))}
+                    onChange={value => { stopPreview(); updateTtsPreferences({ [host]: value }); }} />
+                </div>
               </div>;
             })}
             {previewError && <p role="status" className="text-xs">{previewError}</p>}
@@ -405,7 +411,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             {isTemporaryPodcast && (<button
               onClick={() => { stopPreview(); updateTtsPreferences({ hostA: "Elias", hostB: "Ethan" }); }}
               className={cn(
-                'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors',
+                'inline-flex w-full items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors',
                 isDarkMode
                   ? 'border-white/10 bg-white/5 text-gray-300 hover:bg-white/10'
                   : 'border-black/10 bg-white text-gray-600 hover:bg-gray-50',
