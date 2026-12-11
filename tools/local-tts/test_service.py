@@ -77,6 +77,22 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.prepare_wav(self.audio[:-2])
 
+    def test_role_voices_reach_upstream_and_are_acknowledged(self):
+        for voice in ("Elias", "Ethan"):
+            result = {"output": {"audio": {"url": "https://example.aliyuncs.com/test.wav"}}}
+            self.cloud.bucket.sign_url.return_value = "https://example.invalid/audio"
+            with self.subTest(voice=voice), running(self.cloud) as base, patch("service.urlopen", side_effect=[
+                    io.BytesIO(json.dumps(result).encode()), io.BytesIO(self.audio)]) as upstream:
+                req = Request(base + "/tts", json.dumps({"text": "你好", "voice": voice}).encode(),
+                              {"Content-Type": "application/json"})
+                with urlopen(req) as response:
+                    reply = json.load(response)
+                payload = json.loads(upstream.call_args_list[0].args[0].data)
+                self.assertEqual(payload["input"]["voice"], voice)
+                self.assertEqual(payload["input"]["language_type"], "Chinese")
+                self.assertEqual(reply["voice"], voice)
+                self.assertEqual(payload["model"], reply["model"])
+
     def test_blank_skips_providers(self):
         with running(self.cloud) as base, patch("service.urlopen") as upstream:
             with self.assertRaises(HTTPError) as ctx:

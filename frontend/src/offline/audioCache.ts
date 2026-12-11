@@ -308,9 +308,10 @@ export const resolvePreferredAudioSource = async (
   kind: AudioCacheKind,
   ownerId: string,
   remoteUrl: string | null | undefined,
+  accepts: (record: AudioCacheRecord) => boolean = () => true,
 ): Promise<ResolveAudioSourceResult> => {
   const cached = await getCachedAudioRecord(kind, ownerId);
-  if (cached) {
+  if (cached && accepts(cached)) {
     const blobRecord = await getAudioBlobRecord(cached.blobKey);
     if (blobRecord?.blob) {
       return {

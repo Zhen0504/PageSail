@@ -60,7 +60,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
     try {
       await removeCachedAudio(record.kind, record.ownerId);
       await refreshRecords();
-      setAudioActionMessage(`已删除《${record.title}》的本地音频缓存；云端播客仍保留，下次播放会按需重新下载。`);
+      setAudioActionMessage(`已删除《${record.title}》的本地音频缓存。`);
     } finally {
       setIsAudioActionLoading(false);
     }
@@ -182,7 +182,7 @@ export default function AudioResourceManagement({ onBack }: { onBack: () => void
                 >
                   <div className="min-w-0">
                     <div className={cn('text-[11px] uppercase tracking-[0.18em]', isDarkMode ? 'text-gray-500' : 'text-gray-400')}>
-                      {resolveAudioKindLabel(record.kind)}
+                      {record.ownerId.startsWith('tts-cloud:') ? '电脑百炼 · OSS' : record.ownerId.startsWith('tts-mock:') ? '电脑替身 · 测试' : resolveAudioKindLabel(record.kind)}
                     </div>
                     <div className={cn('mt-1 truncate text-base font-medium', isDarkMode ? 'text-gray-100' : 'text-gray-900')}>
                       {record.title}

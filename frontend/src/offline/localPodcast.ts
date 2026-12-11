@@ -1,12 +1,15 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { registerPlugin } from '@capacitor/core';
 import type { TtsSpeechRate } from '../lib/ttsPreferences';
 import { saveLocalPodcast } from './audioCache';
+
+import { buildPodcastScript, type PodcastBlock } from '../lib/documentPodcastScript';
+import { isTemporaryPodcast, fetchPodcastLines, podcastOwner } from '../lib/podcastBackend';
 
 const plugin = registerPlugin<{
   synthesize(options: { lines: string[]; rate: TtsSpeechRate }): Promise<{ files: string[] }>;
 }>('LocalPodcast');
 
-export const supportsLocalPodcast = () => Capacitor.getPlatform() === 'android';
+
 
 function readWave(encoded: string) {
   const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
@@ -31,25 +34,10 @@ function readWave(encoded: string) {
   throw new Error('系统未返回完整的 PCM 音频，请检查中文离线语音包。');
 }
 
-export async function generateLocalPodcast(docId: string, title: string, blocks: { id: string; kind: string; plainText: string }[], rate: TtsSpeechRate) {
-  const readable = blocks.map((b, index) => ({ ...b, index })).filter(b => b.plainText.trim());
-  const prose = readable.filter(block => block.kind !== 'heading' && block.kind !== 'code');
-  const paragraphs = prose.length ? prose : readable;
-  if (!paragraphs.length) throw new Error('请先缓存完整正文，再生成伴读播客。');
-  const last = paragraphs.length - 1;
-  const prompts = [
-    (s: string) => `今天聊聊《${title.slice(0, 36)}》。开头提到，${s}。`,
-    (s: string) => `这里还有一句值得留意。原文写道，${s}。`,
-    (s: string) => `读到这里，可以和前面的话对照一下。文中说，${s}。`,
-    (s: string) => `最后再听听这句话，${s}。带着它回到原文，你会怎样理解这一段？`,
-  ];
-  const transcript = [0, Math.min(1, last), Math.floor(paragraphs.length / 2), last].map((position, i) => {
-    const block = paragraphs[position];
-    const sentence = block.plainText.trim().split(/[。！？\n]/u).find(Boolean) || block.plainText;
-    return { id: `chunk-${i + 1}`, speaker: i % 2 ? '主持人B' : '主持人A', text: prompts[i](sentence.slice(0, 104)),
-      source_doc_id: docId, source_paragraph_id: block.id, source_paragraph_index: block.index, startTime: 0, endTime: 0 };
-  });
-  const { files } = await plugin.synthesize({ lines: transcript.map(chunk => chunk.text), rate });
+export async function generateLocalPodcast(docId: string, title: string, raw: string, blocks: PodcastBlock[], rate: TtsSpeechRate, signal: AbortSignal) {
+  const { theme, transcript } = buildPodcastScript(docId, title, raw, blocks);
+  const { files } = isTemporaryPodcast ? await fetchPodcastLines(transcript, rate, signal)
+    : await plugin.synthesize({ lines: transcript.map(chunk => chunk.text), rate });
   if (files.length !== transcript.length) throw new Error('部分台词缺少音频，请重试。');
   const waves = files.map(readWave);
   const { channels, rate: sampleRate } = waves[0];
@@ -78,6 +66,6 @@ export async function generateLocalPodcast(docId: string, title: string, blocks:
   tag(36, 'data');
   view.setUint32(40, size, true);
   const blob = new Blob([header, ...waves.map(w => w.data)], { type: 'audio/wav' });
-  await saveLocalPodcast(blob, { ownerId: docId, title, theme: `单篇伴读：${title}`, transcript, durationSec: duration,
+  await saveLocalPodcast(blob, { ownerId: podcastOwner(docId), title, theme, transcript, durationSec: duration,
     scriptText: transcript.map(t => `${t.speaker}：${t.text}`).join('\n') });
 }

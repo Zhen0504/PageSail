@@ -1,3 +1,4 @@
+import { podcastOwner } from '../lib/podcastBackend';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Download, MoreHorizontal, Play, Pause, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
@@ -109,7 +110,7 @@ export default function Player({
   const playerRootRef = useRef<HTMLDivElement>(null);
 
   const currentAudioOwnerId =
-    currentAudioKind === 'document' ? currentAudioDocumentId : currentMindSyncArchiveId;
+    currentAudioKind === 'document' && currentAudioDocumentId ? podcastOwner(currentAudioDocumentId) : currentMindSyncArchiveId;
 
   const currentAudioTitle =
     currentAudioKind === 'document'
@@ -669,7 +670,7 @@ export default function Player({
                       "text-[10px] font-bold uppercase tracking-wider mb-2",
                       isActive ? (isDarkMode ? "text-[#D6BCFA]" : "text-[#6B46C1]") : (isDarkMode ? "text-gray-500" : "text-gray-400")
                     )}>
-                      {item.speaker}
+                      {item.speaker}{item.voice ? ` · ${item.voice}` : ''}
                     </div>
                     <p className={cn(
                       "text-[17px] leading-relaxed font-serif transition-colors duration-500",

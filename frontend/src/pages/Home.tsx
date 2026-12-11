@@ -957,7 +957,9 @@ export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNa
     clearReaderQaHistory(docId);
 
     try {
-      await removeCachedAudio('document', docId);
+      for (const key of [docId, 'tts-cloud:' + docId, 'tts-mock:' + docId]) {
+        await removeCachedAudio('document', key);
+      }
     } catch {
       // Local cache cleanup should not block hiding the document from this device.
     }

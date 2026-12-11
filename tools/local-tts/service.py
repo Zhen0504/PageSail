@@ -18,6 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+PODCAST_MODEL = os.getenv("PODCAST_TTS_MODEL", "qwen3-tts-flash")
 TTL = 900
 MAX_AUDIO = 16 * 1024 * 1024
 
@@ -124,8 +125,12 @@ class Cloud:
         self.bucket = oss2.Bucket(oss2.ProviderAuthV4(provider), "https://oss-cn-beijing.aliyuncs.com",
                                   bucket, region="cn-beijing", connect_timeout=30)
 
-    def synthesize(self, text):
-        payload = {"model": "qwen3-tts-flash", "input": {"text": text, "voice": "Cherry", "language_type": "Chinese"}}
+    def synthesize(self, text, voice="Cherry", rate="normal"):
+        model = "qwen3-tts-flash" if voice == "Cherry" else PODCAST_MODEL
+        payload = {"model": model, "input": {"text": text, "voice": voice, "language_type": "Chinese"}}
+        if model == "qwen3-tts-instruct-flash":
+            pace = {"slow": "稍慢", "normal": "自然", "fast": "稍快"}[rate]
+            payload["input"]["instructions"] = f"用标准普通话，以{pace}的语速清楚地朗读。"
         request = Request(self.endpoint, json.dumps(payload).encode(),
                           {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
         body = fetch(request, "dashscope", 1024 * 1024, 90)
@@ -167,7 +172,7 @@ class Mock:
         self.port = port
         self.files = {}
 
-    def synthesize(self, text):
+    def synthesize(self, text, voice="Cherry", rate="normal"):
         stream = io.BytesIO()
         with wave.open(stream, "wb") as wav:
             wav.setparams((1, 2, 8000, 0, "NONE", ""))
@@ -197,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            return self.reply(200, {"mode": self.server.mode})
+            return self.reply(200, {"mode": self.server.mode, "podcast_version": 1, "podcast_model": PODCAST_MODEL})
         provider = self.server.provider
         if isinstance(provider, Mock):
             file = provider.files.get(self.path)
@@ -208,7 +213,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/tts":
             return self.reply(404, {"error": "not_found"})
-        if self.headers.get("Host") not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
+        if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?", self.headers.get("Host", "")):
             return self.reply(400, {"error": "invalid_host"})
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "expected_application_json"})
@@ -222,13 +227,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": "expected_1_to_600_characters"})
         except (ValueError, UnicodeError):
             return self.reply(400, {"error": "invalid_json"})
+        voice = data.get("voice", "Cherry")
+        rate = data.get("rate", "normal")
+        if voice not in ("Cherry", "Elias", "Ethan") or rate not in ("slow", "normal", "fast"):
+            return self.reply(400, {"error": "invalid_voice_or_rate"})
         try:
             provider = self.server.provider
-            audio = provider.synthesize(text.strip())
+            audio = provider.synthesize(text.strip(), voice, rate)
             url, expires = provider.publish(audio)
         except ProviderError as error:
             return self.reply(502, {"error": str(error)})
-        self.reply(200, {"playback_url": url, "expires_at": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
+        self.reply(200, {"voice": voice, "model": "qwen3-tts-flash" if voice == "Cherry" else PODCAST_MODEL, "mode": self.server.mode, "playback_url": url, "expires_at": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
                          "expires_in_seconds": TTL, "content_type": "audio/wav"})
 
 

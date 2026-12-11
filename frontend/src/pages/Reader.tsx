@@ -42,7 +42,6 @@ import { readLocalEmbeddingModelState } from '../offline/localEmbeddingModelMana
 import { embedTexts } from '../offline/localEmbeddingRuntime';
 import type { LocalEmbeddingProfile } from '../offline/localEmbeddingIndex';
 import {
-  getCachedAudioRecord,
   resolvePreferredAudioSource,
 } from '../offline/audioCache';
 import { ensureLocalVectorStoreHydrated, getLocalVectorChunkCount, markVectorDocAccessed } from '../offline/vectorStore';
@@ -134,9 +133,13 @@ import {
 } from '../offline/userRagFeedback';
 import type { ImageAssetItem } from '../types/document';
 
-import { generateLocalPodcast, supportsLocalPodcast } from '../offline/localPodcast';
+import { stripMarkdownSyntax } from '../lib/readerAnchor';
+import { generateLocalPodcast } from '../offline/localPodcast';
+
+import { isTemporaryPodcast, isClientPodcast, podcastOwner, podcastDescription } from '../lib/podcastBackend';
 
 type AnchoredTranscriptChunk = {
+  voice?: string;
   startTime?: number;
   endTime?: number;
   id?: string;
@@ -871,19 +874,6 @@ const normalizeForMatch = (text: string): string =>
     .replace(/[，。！？；：、“”‘’（）《》【】,.!?;:()\[\]\-]/g, '')
     .replace(/\s+/g, '');
 
-const stripMarkdownSyntax = (text: string): string =>
-  text
-    .replace(/\r\n/g, '\n')
-    .replace(/```[\s\S]*?```/g, (match) => match.replace(/```/g, ''))
-    .replace(/^>\s?/gm, '')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/^\s*[-*+]\s+/gm, '')
-    .replace(/^\s*\d+\.\s+/gm, '')
-    .replace(/\[(.*?)\]\((.*?)\)/g, '$1')
-    .replace(/[*_~`>#|]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
 const buildReaderBlocks = (
   raw: string,
   readingTitle: string,
@@ -931,7 +921,7 @@ const buildReaderBlocks = (
 
   const normalizedTitle = normalizeForMatch(readingTitle);
   const blocksWithoutTitle =
-    parsedBlocks.length > 0 &&
+    parsedBlocks.length > 1 &&
     parsedBlocks[0].kind === 'heading' &&
     normalizeForMatch(parsedBlocks[0].plainText) === normalizedTitle
       ? parsedBlocks.slice(1)
@@ -1208,6 +1198,7 @@ const buildTranscriptFromAnchors = (
       startTime,
       endTime: item.endTime ?? startTime + 8,
       measuredTiming: item.endTime !== undefined,
+      voice: isTemporaryPodcast ? item.voice : undefined,
       sourceDocId: item.source_doc_id?.trim() || fallbackDocId,
       sourceParagraphId: item.source_paragraph_id?.trim() || null,
       sourceParagraphIndex: paragraphIndex,
@@ -3146,7 +3137,7 @@ export default function Reader({
       savedDuration > 0 &&
       savedProgress >= Math.max(0, savedDuration - PODCAST_RESUME_RESTART_THRESHOLD_SEC);
     const resumeSec = nearEnd ? 0 : savedProgress;
-    const source = await resolvePreferredAudioSource('document', archive.doc_id, archive.audio_url);
+    const source = await resolvePreferredAudioSource('document', archive.doc_id, archive.audio_url, record => record.podcastId === archive.podcast_id || record.remoteUrl === archive.audio_url);
     if (signal.aborted) return;
     const sourceRecord = source.record;
     const effectiveTheme = source.source === 'local' ? sourceRecord?.theme || archive.theme : archive.theme;
@@ -3188,7 +3179,7 @@ export default function Reader({
       throw new Error('当前文档不可用');
     }
 
-    const source = await resolvePreferredAudioSource('document', currentReadingDocument.id, null);
+    const source = await resolvePreferredAudioSource('document', podcastOwner(currentReadingDocument.id), null, isClientPodcast ? undefined : record => !!record.remoteUrl);
     if (signal.aborted) return;
     const cached = source.record;
     if (!cached) throw new Error('未找到本地播客缓存');
@@ -3249,12 +3240,18 @@ export default function Reader({
     setPodcastModalCanGenerate(false);
     setPodcastModalOpen(true);
     try {
-      if (supportsLocalPodcast()) {
+      if (isClientPodcast) {
         try {
           await openCachedDocumentPodcastPlayer(signal);
           return;
         } catch {
           if (signal.aborted) return;
+        }
+        if (isTemporaryPodcast) {
+          setPodcastModalTitle('生成本篇伴读播客');
+          setPodcastModalMessage(podcastDescription);
+          setPodcastModalCanGenerate(true);
+          return;
         }
         if (!navigator.onLine) throw new Error('offline');
       }
@@ -3266,7 +3263,7 @@ export default function Reader({
         return;
       }
 
-      if (!supportsLocalPodcast() && (matched?.status === 'processing' || matched?.status === 'pending')) {
+      if (!isClientPodcast && (matched?.status === 'processing' || matched?.status === 'pending')) {
         setPodcastModalTitle('播客正在生成中');
         setPodcastModalMessage('这篇文章的单篇伴读播客已在后台生成中，请稍后在本页再次点击耳机播放。');
         setPodcastModalCanGenerate(false);
@@ -3295,7 +3292,7 @@ export default function Reader({
       } catch {
         if (signal.aborted) return;
       }
-      if (supportsLocalPodcast() || message.startsWith('API request failed: 404 ')) {
+      if (isClientPodcast || message.startsWith('API request failed: 404 ')) {
         setPodcastModalTitle('生成本篇伴读播客');
         setPodcastModalMessage('当前文章还没有可播放播客，是否现在开始异步生成？');
         setPodcastModalCanGenerate(true);
@@ -3331,17 +3328,18 @@ export default function Reader({
         setPodcastModalCanGenerate(false);
         return;
       }
-      if (supportsLocalPodcast()) {
+      if (isClientPodcast) {
         if (!readingSourceContent.trim() || currentReadingDocument.content_is_preview)
           throw new Error('请先打开并缓存完整正文，再生成伴读播客。');
-        await generateLocalPodcast(currentReadingDocument.id, readingTitle, readingBlocks, ttsPreferences.speechRate);
+        setPodcastModalTitle('正在生成本篇伴读播客');
+        setPodcastModalMessage(podcastDescription);
+        await generateLocalPodcast(currentReadingDocument.id, readingTitle, readingSourceContent, readingBlocks, ttsPreferences.speechRate, controller.signal);
         if (!controller.signal.aborted) await openCachedDocumentPodcastPlayer(controller.signal);
         return;
       }
       await generateDocumentPodcast(currentReadingDocument.id, {
         force_regenerate: true,
         speech_rate: ttsPreferences.speechRate,
-        tts_voice: ttsPreferences.voice,
       });
       setPodcastModalTitle('已开始后台生成');
       setPodcastModalMessage('生成已提交。你可以继续阅读，稍后再次点击耳机即可播放。');
@@ -4431,7 +4429,7 @@ export default function Reader({
                   {podcastModalTitle}
                 </h3>
                 <p className={cn("mt-3 text-sm leading-7", isDarkMode ? "text-gray-300" : "text-gray-600")}>
-                  {supportsLocalPodcast() && podcastModalCanGenerate && podcastModalTitle !== '生成请求失败' ? '使用系统中文离线音色和设置中的语速，在本机生成本篇对谈。' : podcastModalMessage}
+                  {isClientPodcast && podcastModalCanGenerate && podcastModalTitle !== '生成请求失败' ? podcastDescription : podcastModalMessage}
                 </p>
                 <div className="mt-6 flex items-center justify-end gap-2">
                   <button

@@ -49,6 +49,7 @@ export type TranscriptItem = {
   speechUnits?: number;
   estimatedWeight?: number;
   measuredTiming?: boolean;
+  voice?: string;
   sourceDocId?: string | null;
   sourceParagraphId?: string | null;
   sourceParagraphIndex?: number | null;
