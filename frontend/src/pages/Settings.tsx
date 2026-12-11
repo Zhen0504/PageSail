@@ -408,7 +408,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             {previewError && <p role="status" className="text-xs">{previewError}</p>}
 
             {(<button
-              onClick={() => { stopPreview(); updateTtsPreferences({ hostA: "Elias", hostB: "Ethan" }); }}
+              onClick={() => { stopPreview(); updateTtsPreferences({ hostA: "Cherry", hostB: "Neil" }); }}
               className={cn(
                 'inline-flex w-full items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors',
                 isDarkMode

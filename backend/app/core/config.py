@@ -52,8 +52,8 @@ class Settings(BaseSettings):
     oss_region: str = ""
     oss_security_token: str = ""
     qwen_tts_voice: str = "Elias"
-    qwen_tts_voice_a: str = "Elias"
-    qwen_tts_voice_b: str = "Ethan"
+    qwen_tts_voice_a: str = "Cherry"
+    qwen_tts_voice_b: str = "Neil"
     # DashScope qwen-tts 单次合成输入「计长」上限：汉字按 2、其他按 1，上限 600。
     # 实测：300 汉字=600 单位 OK，310 汉字=620 单位→HTTP 400；超限须分句合成。
     qwen_tts_max_input_length: int = 600

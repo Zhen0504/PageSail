@@ -24,7 +24,7 @@ function clean(text: string, limit: number, title = false) {
   return Array.from(value).slice(0, limit).join('');
 }
 
-export function buildPodcastScript(docId: string, title: string, raw: string, blocks: PodcastBlock[], hostA = 'Elias', hostB = 'Ethan') {
+export function buildPodcastScript(docId: string, title: string, raw: string, blocks: PodcastBlock[], hostA = 'Cherry', hostB = 'Neil') {
   const name = clean(title, 40, true);
   const rawSegments = raw.replace(/\r\n/g, '\n').trim().split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
   if (!blocks.length) throw new Error('请先缓存完整正文。');

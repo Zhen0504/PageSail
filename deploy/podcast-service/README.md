@@ -17,6 +17,31 @@ curl -fsS http://127.0.0.1:8000/api/health
 
 健康响应应含 db_connected=true 和 podcast_protocol="measured-v1"。由团队原 HTTPS 入口转发 /api/。升级前保留原镜像标签；回滚时恢复旧镜像与环境配置并重启 backend，可保留新增字幕列。使用旧后端时新版平板会在新合成前提示版本不足。
 
+## 百炼与 OSS 填写示例（北京地域）
+
+在 Compose 所在目录的实际 `.env` 中配置以下字段。用部署者自己的值替换尖括号内容。
+
+```dotenv
+TTS_PROVIDER=qwen
+QWEN_API_KEY=<百炼北京地域的 API Key>
+QWEN_TTS_MODEL=qwen3-tts-flash
+QWEN_TTS_ENDPOINT=https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation
+QWEN_TTS_VOICE_A=Cherry
+QWEN_TTS_VOICE_B=Neil
+OSS_BUCKET=<私有 Bucket 名称>
+OSS_ENDPOINT=https://oss-cn-beijing.aliyuncs.com
+OSS_REGION=cn-beijing
+OSS_ACCESS_KEY_ID=<RAM 身份的 AccessKey ID>
+OSS_ACCESS_KEY_SECRET=<对应的 AccessKey Secret>
+OSS_SECURITY_TOKEN=
+```
+
+百炼控制台中选择与 API Key 对应的地域，确认该账号可调用模板中的语音合成模型。主持人 A 默认 Cherry，B 默认 Neil，平板选定的主持人随请求传入。换模型前，先验证它支持当前请求格式、两种音色和可供后端拼接的 WAV 输出。
+
+在 OSS 控制台打开目标 Bucket，按其实际地域复制外网 Endpoint。`OSS_BUCKET` 单填桶名，`OSS_ENDPOINT` 填地域服务地址，`OSS_REGION` 填地域标识。北京示例仅适用于北京桶。保持 Bucket 私有，RAM 权限限定在该桶的 `podcasts/*` 对象。使用长期 RAM AccessKey 时留空 token；使用 STS 临时凭据时三项须来自同一次签发，并在过期前一起更新。真实凭据仅保存在服务器环境中。
+
+修改环境后运行 `docker compose up -d --force-recreate backend` 使新值生效。健康接口用于确认业务后端版本和数据库连接。获得云调用授权后，用新测试文档生成一条播客，确认桶中出现新音频，平板能播放两位主持人的声音并跟随字幕。合成失败先核对百炼地域、Key 和模型权限；上传或读取返回 403 时核对 RAM 对象权限、桶地域及临时凭据有效期。
+
 ## 接口与兼容
 
 - 现有单篇 generate/latest 和思想织锦 trigger/auto-trigger-if-needed/archives/retry/progress 接口沿用 X-Device-UUID、X-Device-Secret。新请求附加 host_a、host_b；未提供这两个字段的旧调用保留原 tts_voice 行为。新版不会用全局音色覆盖选定的两位主持人。

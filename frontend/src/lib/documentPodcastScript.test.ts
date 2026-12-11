@@ -13,7 +13,7 @@ function run(title: string, segments: string[], hidden = false) {
 test('prototype title, exact four prompts, first sentence and role order', () => {
   const { theme, transcript: t } = run('The response of flow duration curves to afforestation', ['开头。舍去', '核心！舍去', '转折?舍去', '结尾.舍去']);
   assert.equal(theme, '单篇伴读：The response of flow duration');
-  assert.deepEqual(t.map(x => x.voice), ['Elias', 'Ethan', 'Elias', 'Ethan']);
+  assert.deepEqual(t.map(x => x.voice), ['Cherry', 'Neil', 'Cherry', 'Neil']);
   assert.deepEqual(t.map(x => x.source_paragraph_index), [0, 1, 2, 3]);
   assert.deepEqual(t.map(x => x.text), [
     '这篇《The response of flow duration curves to 》可以先从一个具体入口听起：开头。它不是泛泛介绍，而是后面判断的起点。',

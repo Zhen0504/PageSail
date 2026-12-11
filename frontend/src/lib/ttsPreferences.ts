@@ -36,8 +36,8 @@ export const TTS_VOICE_OPTIONS: Array<{
 export const DEFAULT_TTS_PREFERENCES: TtsPreferences = {
   speechRate: 'normal',
   voice: 'Elias',
-  hostA: 'Elias',
-  hostB: 'Ethan',
+  hostA: 'Cherry',
+  hostB: 'Neil',
   playbackRate: 1,
 };
 
@@ -50,8 +50,8 @@ export const normalizeTtsPreferences = (value: unknown): TtsPreferences => {
   }
   const candidate = value as Partial<TtsPreferences>;
   return {
-    hostA: voices.some(v => v.id === candidate.hostA) ? candidate.hostA! : 'Elias',
-    hostB: voices.some(v => v.id === candidate.hostB) ? candidate.hostB! : 'Ethan',
+    hostA: voices.some(v => v.id === candidate.hostA) ? candidate.hostA! : DEFAULT_TTS_PREFERENCES.hostA,
+    hostB: voices.some(v => v.id === candidate.hostB) ? candidate.hostB! : DEFAULT_TTS_PREFERENCES.hostB,
     playbackRate: playbackRates.includes(candidate.playbackRate as number) ? candidate.playbackRate! : 1,
     speechRate: SPEECH_RATE_VALUES.includes(candidate.speechRate as TtsSpeechRate)
       ? (candidate.speechRate as TtsSpeechRate)
