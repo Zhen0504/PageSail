@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { TtsSpeechRate } from './ttsPreferences';
+import { podcastVoices, type TtsSpeechRate } from './ttsPreferences';
 
 const selected = import.meta.env?.VITE_PODCAST_BACKEND?.trim() || (Capacitor.getPlatform() === 'android' ? 'device' : 'server');
 export const isTemporaryPodcast = selected === 'temporary' || selected === 'temporary-mock';
@@ -7,9 +7,18 @@ export const isDevicePodcast = selected === 'device';
 export const isClientPodcast = isDevicePodcast || isTemporaryPodcast;
 export const podcastMode = selected === 'temporary-mock' ? 'mock' : 'cloud';
 export const podcastOwner = (docId: string) => isTemporaryPodcast ? 'tts-' + podcastMode + ':' + docId : docId;
-export const describePodcast = (hostA: string, hostB: string) => isTemporaryPodcast
-  ? (podcastMode === 'mock' ? '电脑替身 · 静音测试' : '电脑百炼 · OSS 音频') + `，主持人 A 使用 ${hostA}，主持人 B 使用 ${hostB}。`
-  : '使用系统中文离线音色，在本机生成本篇对谈。';
+function hostName(id: string) {
+  const voice = podcastVoices.find(v => v.id === id);
+  return voice ? `${voice.name}（${voice.id}）` : id;
+}
+
+export function describePodcast(hostA: string, hostB: string) {
+  if (!isTemporaryPodcast) return '使用系统中文离线音色，在本机生成本篇对谈。';
+  const hosts = `${hostName(hostA)}和${hostName(hostB)}`;
+  return podcastMode === 'mock'
+    ? `本次为静音测试，主持人是${hosts}。`
+    : `${hosts}将一起为你解读这篇文章。`;
+}
 
 const bridge = registerPlugin<{
   fetch(options: {base: string; mode: string; text?: string; voice?: string; rate?: TtsSpeechRate}): Promise<{file?: string}>;
