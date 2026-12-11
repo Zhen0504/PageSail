@@ -1,0 +1,100 @@
+"""Offline HTTP integration tests, including the cloud adapter with fake transports."""
+import io
+import json
+import threading
+import time
+import unittest
+from contextlib import contextmanager
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from unittest.mock import Mock as Stub, patch
+
+import service
+
+
+@contextmanager
+def running(provider):
+    server = service.HTTPServer(("127.0.0.1", 0), service.Handler)
+    server.mode = "test"
+    server.provider = provider
+    worker = threading.Thread(target=server.serve_forever)
+    worker.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join()
+
+
+def post(base, text):
+    request = Request(base + "/tts", json.dumps({"text": text}).encode(), {"Content-Type": "application/json"})
+    with urlopen(request, timeout=5) as response:
+        return json.load(response)
+
+
+class IntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.cloud = service.Cloud.__new__(service.Cloud)
+        self.cloud.endpoint = "https://example.invalid/tts"
+        self.cloud.api_key = "unit-test-placeholder"
+        self.cloud.bucket = Stub()
+        self.audio = service.Mock(0).synthesize("样本")
+
+    def test_cloud_sequence(self):
+        result = {"output": {"audio": {"url": "http://example.oss-cn-beijing.aliyuncs.com/result.wav"}}}
+        self.cloud.bucket.sign_url.return_value = "https://example.invalid/audio"
+        with running(self.cloud) as base, patch("service.urlopen", side_effect=[
+            io.BytesIO(json.dumps(result).encode()), io.BytesIO(self.audio)]) as upstream:
+            reply = post(base, "  测试。  ")
+        sent = json.loads(upstream.call_args_list[0].args[0].data)
+        self.assertEqual(sent, {"model": "qwen3-tts-flash",
+                                "input": {"text": "测试。", "voice": "Cherry", "language_type": "Chinese"}})
+        self.assertTrue(upstream.call_args_list[1].args[0].startswith("https://"))
+        key, data = self.cloud.bucket.put_object.call_args.args
+        self.assertTrue(key.startswith("pagesail-temp-tts/"))
+        self.assertEqual(data, self.audio)
+        self.cloud.bucket.sign_url.assert_called_once_with("GET", key, service.TTL)
+        self.assertEqual(reply["playback_url"], self.cloud.bucket.sign_url.return_value)
+        self.assertEqual(reply["expires_in_seconds"], service.TTL)
+
+    def test_blank_skips_providers(self):
+        with running(self.cloud) as base, patch("service.urlopen") as upstream:
+            with self.assertRaises(HTTPError) as ctx:
+                post(base, "  ")
+            self.assertEqual(ctx.exception.code, 400)
+            upstream.assert_not_called()
+            self.cloud.bucket.put_object.assert_not_called()
+
+    def test_provider_failure_is_redacted(self):
+        with running(self.cloud) as base, patch("service.urlopen", side_effect=OSError("sensitive upstream detail")):
+            with self.assertRaises(HTTPError) as ctx:
+                post(base, "测试")
+            self.assertEqual(ctx.exception.code, 502)
+            self.assertEqual(json.load(ctx.exception), {"error": "tts_or_audio_unavailable"})
+            self.cloud.bucket.put_object.assert_not_called()
+
+    def test_upload_failure_skips_signing(self):
+        self.cloud.bucket.put_object.side_effect = ValueError("sensitive upstream detail")
+        with running(self.cloud) as base, patch.object(self.cloud, "synthesize", return_value=self.audio):
+            with self.assertRaises(HTTPError) as ctx:
+                post(base, "测试")
+            self.assertEqual(ctx.exception.code, 502)
+            self.assertEqual(json.load(ctx.exception), {"error": "oss_unavailable"})
+            self.cloud.bucket.sign_url.assert_not_called()
+
+    def test_expired_mock_url(self):
+        provider = service.Mock(0)
+        with running(provider) as base:
+            provider.port = int(base.rsplit(":", 1)[1])
+            link = post(base, "测试")["playback_url"]
+            with urlopen(link) as response:
+                service.validate_wav(response.read())
+            with patch("service.time.time", return_value=time.time() + service.TTL + 1):
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(link)
+                self.assertEqual(ctx.exception.code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
