@@ -1,0 +1,263 @@
+"""Temporary loopback-only single-line Mandarin TTS service."""
+import argparse
+import io
+import json
+import os
+import re
+import secrets
+import socket
+import ssl
+import struct
+import sys
+import time
+import uuid
+import wave
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+TTL = 900
+MAX_AUDIO = 16 * 1024 * 1024
+
+
+class ProviderError(Exception):
+    pass
+
+
+def validate_wav(audio):
+    if len(audio) > MAX_AUDIO:
+        raise ValueError("audio size")
+    with wave.open(io.BytesIO(audio)) as wav:
+        if wav.getnframes() <= 0 or wav.getframerate() <= 0:
+            raise ValueError("empty WAV")
+        expected = wav.getnframes() * wav.getnchannels() * wav.getsampwidth()
+        if expected > MAX_AUDIO or len(wav.readframes(wav.getnframes())) != expected:
+            raise ValueError("truncated WAV")
+
+
+def prepare_wav(audio):
+    # Streaming encoders can leave paired RIFF/data size placeholders in PCM
+    # downloads. Only repair recognized headers with a whole number of frames.
+    if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE" and 44 <= len(audio) <= MAX_AUDIO:
+        riff_size = struct.unpack_from("<I", audio, 4)[0]
+        placeholders = {0x7fffffbf: 0x7fffff9b, 0xffffffff: 0xffffffff}
+        if riff_size in placeholders:
+            frame_bytes = 0
+            offset = 12
+            while offset + 8 <= len(audio):
+                tag, size = struct.unpack_from("<4sI", audio, offset)
+                start = offset + 8
+                if tag == b"data" and size == placeholders[riff_size]:
+                    actual = len(audio) - start
+                    if not frame_bytes or not actual or actual % frame_bytes:
+                        raise ValueError("partial PCM frame")
+                    repaired = bytearray(audio)
+                    struct.pack_into("<I", repaired, 4, len(audio) - 8)
+                    struct.pack_into("<I", repaired, offset + 4, actual)
+                    audio = bytes(repaired)
+                    break
+                if start + size > len(audio):
+                    break
+                if tag == b"fmt " and size >= 16:
+                    fmt, channels, rate, byte_rate, align, bits = struct.unpack_from("<HHIIHH", audio, start)
+                    if fmt == 1 and channels and rate and bits in (8, 16, 24, 32):
+                        if align == channels * (bits // 8) and byte_rate == rate * align:
+                            frame_bytes = align
+                offset = start + size + size % 2
+    validate_wav(audio)
+    return audio
+
+
+def clean_api_key(value):
+    key = value.strip()
+    if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        raise ValueError("DASHSCOPE_API_KEY must contain only the key, without spaces or copied commands.")
+    return key
+
+
+def fetch(request, stage, limit, timeout):
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            data = response.read(limit + 1)
+            declared = response.headers.get("Content-Length") if hasattr(response, "headers") else None
+            if declared and declared.isdecimal() and len(data) < int(declared) <= limit:
+                raise ProviderError(f"{stage}_incomplete")
+    except HTTPError as exc:
+        raise ProviderError(f"{stage}_http_{exc.code}") from None
+    except (OSError, URLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ssl.SSLError):
+            detail = "tls"
+        elif isinstance(reason, TimeoutError):
+            detail = "timeout"
+        elif isinstance(reason, socket.gaierror):
+            detail = "dns"
+        else:
+            detail = "connection"
+        raise ProviderError(f"{stage}_{detail}") from None
+    if len(data) > limit:
+        raise ProviderError(f"{stage}_too_large")
+    return data
+
+
+class Cloud:
+    def __init__(self, *, oss_only=False):
+        names = ("DASHSCOPE_API_KEY", "OSS_ACCESS_KEY_ID", "OSS_ACCESS_KEY_SECRET", "OSS_BUCKET_NAME")
+        missing = [name for name in (names[1:] if oss_only else names) if not os.getenv(name, "").strip()]
+        if missing:
+            raise ValueError("Missing configuration: " + ", ".join(missing))
+        import oss2
+        self.api_key = None if oss_only else clean_api_key(os.environ[names[0]])
+        self.prefix = os.getenv("OSS_OBJECT_PREFIX", "podcast-test").strip("/")
+        bucket = os.environ[names[3]].strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
+            raise ValueError("Invalid OSS_BUCKET_NAME")
+        workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "").strip()
+        if workspace and not re.fullmatch(r"[a-zA-Z0-9-]+", workspace):
+            raise ValueError("Invalid DASHSCOPE_WORKSPACE_ID")
+        host = f"{workspace}.cn-beijing.maas.aliyuncs.com" if workspace else "dashscope.aliyuncs.com"
+        self.endpoint = f"https://{host}/api/v1/services/aigc/multimodal-generation/generation"
+        provider = oss2.credentials.StaticCredentialsProvider(
+            os.environ[names[1]], os.environ[names[2]], os.getenv("OSS_SECURITY_TOKEN", ""))
+        self.bucket = oss2.Bucket(oss2.ProviderAuthV4(provider), "https://oss-cn-beijing.aliyuncs.com",
+                                  bucket, region="cn-beijing", connect_timeout=30)
+
+    def synthesize(self, text):
+        payload = {"model": "qwen3-tts-flash", "input": {"text": text, "voice": "Cherry", "language_type": "Chinese"}}
+        request = Request(self.endpoint, json.dumps(payload).encode(),
+                          {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
+        body = fetch(request, "dashscope", 1024 * 1024, 90)
+        try:
+            url = json.loads(body)["output"]["audio"]["url"]
+            if not isinstance(url, str) or not url:
+                raise ValueError()
+            target = urlsplit(url)
+        except (KeyError, ValueError, TypeError, UnicodeError):
+            raise ProviderError("dashscope_invalid_audio_response") from None
+        if (target.scheme not in ("http", "https") or not target.hostname
+                or not target.hostname.endswith(".aliyuncs.com") or target.username or target.password):
+            raise ProviderError("dashscope_invalid_audio_location")
+        audio = fetch(target._replace(scheme="https").geturl(), "audio_download", MAX_AUDIO, 60)
+        try:
+            return prepare_wav(audio)
+        except (wave.Error, EOFError, ValueError):
+            raise ProviderError("audio_invalid_wav") from None
+
+    def publish(self, audio):
+        key = "/".join(filter(None, (self.prefix, f"{uuid.uuid4().hex}.wav")))
+        try:
+            self.bucket.put_object(key, audio, headers={"Content-Type": "audio/wav"})
+            expires = int(time.time()) + TTL
+            return self.bucket.sign_url("GET", key, TTL), expires
+        except Exception as exc:
+            status = getattr(exc, "status", None)
+            label = f"oss_http_{status}" if isinstance(status, int) else "oss_unavailable"
+            code = getattr(exc, "code", "")
+            if code in {"AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "SecurityTokenExpired",
+                        "InvalidSecurityToken", "AccessKeyIdAndSecurityTokenNotMatch", "RequestTimeTooSkewed",
+                        "AccessForbidden", "BucketDisable", "NoSuchBucket"}:
+                label += "_" + code
+            raise ProviderError(label) from None
+
+
+class Mock:
+    def __init__(self, port):
+        self.port = port
+        self.files = {}
+
+    def synthesize(self, text):
+        stream = io.BytesIO()
+        with wave.open(stream, "wb") as wav:
+            wav.setparams((1, 2, 8000, 0, "NONE", ""))
+            wav.writeframes(b"\0\0" * 2000)
+        return stream.getvalue()
+
+    def publish(self, audio):
+        now = int(time.time())
+        self.files = {p: v for p, v in self.files.items() if v[0] > now}
+        path = "/mock-audio/" + secrets.token_urlsafe(24)
+        self.files[path] = (now + TTL, audio)
+        return f"http://127.0.0.1:{self.port}{path}", now + TTL
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Request targets can contain replayable tokens.
+
+    def reply(self, status, body, mime="application/json"):
+        data = json.dumps(body).encode() if mime == "application/json" else body
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self.reply(200, {"mode": self.server.mode})
+        provider = self.server.provider
+        if isinstance(provider, Mock):
+            file = provider.files.get(self.path)
+            if file and file[0] > time.time():
+                return self.reply(200, file[1], "audio/wav")
+        self.reply(404, {"error": "not_found"})
+
+    def do_POST(self):
+        if self.path != "/tts":
+            return self.reply(404, {"error": "not_found"})
+        if self.headers.get("Host") not in {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}:
+            return self.reply(400, {"error": "invalid_host"})
+        if self.headers.get_content_type() != "application/json":
+            return self.reply(415, {"error": "expected_application_json"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 8192:
+                return self.reply(400, {"error": "invalid_body_size"})
+            data = json.loads(self.rfile.read(size).decode("utf-8"))
+            text = data.get("text") if isinstance(data, dict) else None
+            if not isinstance(text, str) or not 0 < len(text.strip()) <= 600:
+                return self.reply(400, {"error": "expected_1_to_600_characters"})
+        except (ValueError, UnicodeError):
+            return self.reply(400, {"error": "invalid_json"})
+        try:
+            provider = self.server.provider
+            audio = provider.synthesize(text.strip())
+            url, expires = provider.publish(audio)
+        except ProviderError as error:
+            return self.reply(502, {"error": str(error)})
+        self.reply(200, {"playback_url": url, "expires_at": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
+                         "expires_in_seconds": TTL, "content_type": "audio/wav"})
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mock", action="store_true")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--check-oss", action="store_true")
+    args = parser.parse_args()
+    if args.check_oss:
+        cloud = Cloud(oss_only=True)
+        sample = Mock(0).synthesize("")
+        url, _ = cloud.publish(sample)
+        if fetch(url, "signed_get", MAX_AUDIO, 30) != sample:
+            raise ProviderError("signed_get_content_mismatch")
+        print("OSS OK: PutObject and signed GET verified (4044 bytes); no synthesis.")
+        return
+    provider = None if args.mock else Cloud()
+    with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.mode = "mock" if args.mock else "cloud"
+        server.provider = provider or Mock(server.server_port)
+        print(f"Listening on http://127.0.0.1:{server.server_port} ({server.mode}); Ctrl+C to stop", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except (ProviderError, ValueError, OSError, ImportError) as error:
+        sys.exit(str(error))
