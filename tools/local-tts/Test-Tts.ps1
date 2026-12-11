@@ -10,7 +10,12 @@ try {
     $mode = ($http.GetStringAsync("$base/health").GetAwaiter().GetResult() | ConvertFrom-Json).mode
     $stage = 'POST /tts'
     $content = [Net.Http.StringContent]::new((@{text=$Text} | ConvertTo-Json -Compress), [Text.Encoding]::UTF8, 'application/json')
-    $response = $http.PostAsync("$base/tts", $content).GetAwaiter().GetResult()
+    $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, "$base/tts")
+    $request.Content = $content
+    if ($env:PAGESAIL_TTS_ACCESS_CODE) {
+        $request.Headers.Authorization = [Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer',$env:PAGESAIL_TTS_ACCESS_CODE)
+    }
+    $response = $http.SendAsync($request).GetAwaiter().GetResult()
     $result = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
     if (!$response.IsSuccessStatusCode) { $stage += " HTTP $([int]$response.StatusCode) $($result.error)"; throw 'request failed' }
     $expiry = [DateTimeOffset]::Parse($result.expires_at)

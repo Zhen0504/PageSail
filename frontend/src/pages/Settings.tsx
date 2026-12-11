@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import PodcastServiceSettings from '../components/PodcastServiceSettings';
 import { isTemporaryPodcast } from '../lib/podcastBackend';
 import { motion } from 'motion/react';
 import { ArrowLeft, BookOpen, Play, Square, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
@@ -420,6 +421,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
               <RotateCcw className="h-3.5 w-3.5" />
               恢复默认主持人
             </button>)}
+            <PodcastServiceSettings />
           </div>
         </section>
 

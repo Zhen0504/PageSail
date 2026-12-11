@@ -3,7 +3,7 @@ import type { TtsSpeechRate } from '../lib/ttsPreferences';
 import { saveLocalPodcast } from './audioCache';
 
 import { buildPodcastScript, type PodcastBlock } from '../lib/documentPodcastScript';
-import { isTemporaryPodcast, fetchPodcastLines, podcastOwner } from '../lib/podcastBackend';
+import { duringPodcastGeneration, isTemporaryPodcast, fetchPodcastLines, podcastOwner } from '../lib/podcastBackend';
 
 const plugin = registerPlugin<{
   synthesize(options: { lines: string[]; rate: TtsSpeechRate }): Promise<{ files: string[] }>;
@@ -36,9 +36,11 @@ function readWave(encoded: string) {
 
 export async function generateLocalPodcast(docId: string, title: string, raw: string, blocks: PodcastBlock[], rate: TtsSpeechRate, signal: AbortSignal, hostA: string, hostB: string) {
   const { theme, transcript } = buildPodcastScript(docId, title, raw, blocks, hostA, hostB);
-  const { blob, duration } = await synthesizePodcast(transcript, rate, signal);
-  await saveLocalPodcast(blob, { ownerId: podcastOwner(docId), title, theme, transcript, durationSec: duration,
-    scriptText: transcript.map(t => `${t.speaker}：${t.text}`).join('\n') });
+  await duringPodcastGeneration(async () => {
+    const { blob, duration } = await synthesizePodcast(transcript, rate, signal);
+    await saveLocalPodcast(blob, { ownerId: podcastOwner(docId), title, theme, transcript, durationSec: duration,
+      scriptText: transcript.map(t => `${t.speaker}：${t.text}`).join('\n') });
+  });
 }
 
 export async function synthesizePodcast(transcript: { text: string; voice: string; startTime: number; endTime: number }[], rate: TtsSpeechRate, signal: AbortSignal) {

@@ -1,5 +1,5 @@
 import { buildMindSyncScript } from '../lib/mindSyncScript';
-import { podcastMode } from '../lib/podcastBackend';
+import { duringPodcastGeneration, podcastMode } from '../lib/podcastBackend';
 import { useAppStore } from '../store/useAppStore';
 import { readCachedDocuments } from './documentRepository';
 import { getCachedAudioRecord, removeCachedAudio, saveLocalPodcast } from './audioCache';
@@ -37,7 +37,7 @@ function start(item: MindSyncArchiveItem) {
     id: 'mind-' + i, speaker: line.slice(0,4), text: line.slice(5), voice: i % 2 ? pref.hostB : pref.hostA,
     measuredTiming: true, startTime: 0, endTime: 0,
   }));
-  void (async () => {
+  void duringPodcastGeneration(async () => {
     try {
       const { blob, duration } = await synthesizePodcast(transcript, pref.speechRate, new AbortController().signal);
       await saveLocalPodcast(blob, { ownerId:item.archive_id, title:item.theme, theme:item.theme,
@@ -46,7 +46,7 @@ function start(item: MindSyncArchiveItem) {
     } catch (e) {
       save({...item,status:'failed',error_message:e instanceof Error ? e.message : '合成失败，请重试。'});
     } finally { active = undefined; }
-  })();
+  });
   return item;
 }
 const documents = () => readCachedDocuments().filter(doc => doc.device_uuid === getOrCreateDeviceUUID()).sort((a,b) => (b.created_at || '').localeCompare(a.created_at || ''));

@@ -1,5 +1,7 @@
 # Windows 本机临时 TTS
 
+独立部署和新版平板的服务地址切换见[部署与授权说明](DEPLOY.md)。
+
 需要 Windows PowerShell 5.1 或 PowerShell 7、PATH 中的 Python 3.11。两个终端均先进入本文件所在的 `tools/local-tts` 目录。服务默认监听 `127.0.0.1:8765`，前台运行，按 **Ctrl+C** 停服。更换端口时两个命令传入相同的 `-Port`。
 
 **终端一**，启动北京测试云资源联调：

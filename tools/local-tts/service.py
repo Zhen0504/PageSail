@@ -1,4 +1,5 @@
 """Temporary loopback-only single-line Mandarin TTS service."""
+from access import Access
 import argparse
 import io
 import json
@@ -119,15 +120,27 @@ class Cloud:
         workspace = os.getenv("DASHSCOPE_WORKSPACE_ID", "").strip()
         if workspace and not re.fullmatch(r"[a-zA-Z0-9-]+", workspace):
             raise ValueError("Invalid DASHSCOPE_WORKSPACE_ID")
-        host = f"{workspace}.cn-beijing.maas.aliyuncs.com" if workspace else "dashscope.aliyuncs.com"
+        region = os.getenv("DASHSCOPE_REGION", "cn-beijing")
+        if not re.fullmatch(r"[a-z0-9-]+", region):
+            raise ValueError("Invalid DASHSCOPE_REGION")
+        if not workspace and region != "cn-beijing" and not os.getenv("DASHSCOPE_ENDPOINT"):
+            raise ValueError("Provide DASHSCOPE_ENDPOINT for this region")
+        host = f"{workspace}.{region}.maas.aliyuncs.com" if workspace else "dashscope.aliyuncs.com"
         self.endpoint = f"https://{host}/api/v1/services/aigc/multimodal-generation/generation"
+        self.endpoint = os.getenv("DASHSCOPE_ENDPOINT") or self.endpoint
+        oss_region = os.getenv("OSS_REGION", "cn-beijing")
+        oss_endpoint = os.getenv("OSS_ENDPOINT") or f"https://oss-{oss_region}.aliyuncs.com"
+        for endpoint in (self.endpoint, oss_endpoint):
+            parsed = urlsplit(endpoint)
+            if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
+                raise ValueError("Invalid provider HTTPS endpoint")
         provider = oss2.credentials.StaticCredentialsProvider(
             os.environ[names[1]], os.environ[names[2]], os.getenv("OSS_SECURITY_TOKEN", ""))
-        self.bucket = oss2.Bucket(oss2.ProviderAuthV4(provider), "https://oss-cn-beijing.aliyuncs.com",
-                                  bucket, region="cn-beijing", connect_timeout=30)
+        self.bucket = oss2.Bucket(oss2.ProviderAuthV4(provider), oss_endpoint,
+                                  bucket, region=oss_region, connect_timeout=30)
 
     def synthesize(self, text, voice="Cherry", rate="normal"):
-        model = "qwen3-tts-flash" if voice == "Cherry" else PODCAST_MODEL
+        model = PODCAST_MODEL
         payload = {"model": model, "input": {"text": text, "voice": voice, "language_type": "Chinese"}}
         if model == "qwen3-tts-instruct-flash":
             pace = {"slow": "稍慢", "normal": "自然", "fast": "稍快"}[rate]
@@ -201,9 +214,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def authorized(self, charge=False):
+        store = getattr(self.server, "access", None)
+        status = store.check(self.headers.get("Authorization", ""), charge) if store else 200
+        if status != 200:
+            self.reply(status, {"error": "access_denied" if status == 401 else "rate_limited"})
+        return status == 200
+
     def do_GET(self):
+        if self.path == "/access":
+            if self.authorized():
+                self.reply(200, {"ok": True})
+            return
         if self.path == "/health":
-            return self.reply(200, {"mode": self.server.mode, "podcast_version": 1, "podcast_model": PODCAST_MODEL})
+            return self.reply(200, {"mode": self.server.mode, "podcast_version": 1, "podcast_model": PODCAST_MODEL,
+                                    "instance": os.getenv("TTS_INSTANCE", "PageSail"),
+                                    "requires_access": bool(getattr(self.server, "access", None))})
         provider = self.server.provider
         if isinstance(provider, Mock):
             file = provider.files.get(self.path)
@@ -216,6 +242,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {"error": "not_found"})
         if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?", self.headers.get("Host", "")):
             return self.reply(400, {"error": "invalid_host"})
+        if not self.authorized():
+            return
         if self.headers.get_content_type() != "application/json":
             return self.reply(415, {"error": "expected_application_json"})
         try:
@@ -232,13 +260,15 @@ class Handler(BaseHTTPRequestHandler):
         rate = data.get("rate", "normal")
         if voice not in PODCAST_VOICES or rate not in ("slow", "normal", "fast"):
             return self.reply(400, {"error": "invalid_voice_or_rate"})
+        if not self.authorized(charge=True):
+            return
         try:
             provider = self.server.provider
             audio = provider.synthesize(text.strip(), voice, rate)
             url, expires = provider.publish(audio)
         except ProviderError as error:
             return self.reply(502, {"error": str(error)})
-        self.reply(200, {"voice": voice, "model": "qwen3-tts-flash" if voice == "Cherry" else PODCAST_MODEL, "mode": self.server.mode, "playback_url": url, "expires_at": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
+        self.reply(200, {"voice": voice, "model": PODCAST_MODEL, "mode": self.server.mode, "playback_url": url, "expires_at": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
                          "expires_in_seconds": TTL, "content_type": "audio/wav"})
 
 
@@ -258,6 +288,8 @@ def main():
         return
     provider = None if args.mock else Cloud()
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
+        database = os.getenv("TTS_ACCESS_DB")
+        server.access = Access(database) if database else None
         server.mode = "mock" if args.mock else "cloud"
         server.provider = provider or Mock(server.server_port)
         print(f"Listening on http://127.0.0.1:{server.server_port} ({server.mode}); Ctrl+C to stop", flush=True)
