@@ -23,3 +23,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Test-Tts.ps1 -Text '窗边
 程序调用 `POST /tts`，请求头为 `Content-Type: application/json`，UTF-8 请求体为 `{"text":"早上好。"}`（1–600 字符）。成功 JSON 中的 `playback_url` 可直接 GET 播放，`expires_at` 是 UTC 到期时间，`expires_in_seconds` 是签名时长。空台词返回 400，错误媒体类型返回 415，云端故障返回 502 和已脱敏的阶段错误码。`GET /health` 返回当前模式。测试脚本只显示验收摘要。
 
 百炼参数依据 [Qwen-TTS HTTP API](https://help.aliyun.com/zh/model-studio/qwen-tts-api)。
+遇到上传 403 时，可在同一目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-Tts.ps1 -CheckOss -Prompt`。该命令只需 OSS 凭据，上传一个 4,044 字节的测试 WAV 并通过签名 GET 校验，不调用百炼。若团队授权限于特定对象目录，在诊断和启动服务的终端均设置 `$env:OSS_OBJECT_PREFIX` 为已授权的目录。

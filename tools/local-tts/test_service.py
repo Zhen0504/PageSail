@@ -40,6 +40,7 @@ class IntegrationTests(unittest.TestCase):
         self.cloud.endpoint = "https://example.invalid/tts"
         self.cloud.api_key = "unit-test-placeholder"
         self.cloud.bucket = Stub()
+        self.cloud.prefix = "pagesail-temp-tts"
         self.audio = service.Mock(0).synthesize("样本")
 
     def test_cloud_sequence(self):
@@ -117,6 +118,17 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, 502)
             self.assertEqual(json.load(ctx.exception), {"error": "oss_unavailable"})
             self.cloud.bucket.sign_url.assert_not_called()
+
+    def test_oss_403_reports_safe_code_and_uses_selected_prefix(self):
+        failure = RuntimeError("private upstream details")
+        failure.status, failure.code = 403, "AccessDenied"
+        self.cloud.prefix = "authorized/test"
+        self.cloud.bucket.put_object.side_effect = failure
+        with self.assertRaises(service.ProviderError) as error:
+            self.cloud.publish(self.audio)
+        self.assertEqual(str(error.exception), "oss_http_403_AccessDenied")
+        self.assertTrue(self.cloud.bucket.put_object.call_args.args[0].startswith("authorized/test/"))
+        self.cloud.bucket.sign_url.assert_not_called()
 
     def test_expired_mock_url(self):
         provider = service.Mock(0)

@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Mock, [switch]$Prompt, [ValidateRange(1,65535)][int]$Port = 8765)
+param([switch]$Mock, [switch]$CheckOss, [switch]$Prompt, [ValidateRange(1,65535)][int]$Port = 8765)
 $ErrorActionPreference = 'Stop'
 $changed = @()
 Push-Location $PSScriptRoot
@@ -8,7 +8,9 @@ try {
     if ($Mock) {
         & $python service.py --mock --port $Port
     } else {
-        foreach ($name in 'DASHSCOPE_API_KEY','OSS_BUCKET_NAME','OSS_ACCESS_KEY_ID','OSS_ACCESS_KEY_SECRET') {
+        $names = @('OSS_BUCKET_NAME','OSS_ACCESS_KEY_ID','OSS_ACCESS_KEY_SECRET')
+        if (!$CheckOss) { $names = @('DASHSCOPE_API_KEY') + $names }
+        foreach ($name in $names) {
             if ([Environment]::GetEnvironmentVariable($name)) { continue }
             if (!$Prompt) { throw "Missing $name. Supply the environment variable or start with -Prompt." }
             if ($name -eq 'OSS_BUCKET_NAME') {
@@ -34,7 +36,8 @@ try {
             & $runtime -m pip install --disable-pip-version-check 'oss2==2.19.1'
             if ($LASTEXITCODE) { throw 'Failed to install oss2.' }
         }
-        & $runtime service.py --port $Port
+        if ($CheckOss) { & $runtime service.py --check-oss }
+        else { & $runtime service.py --port $Port }
     }
     if ($LASTEXITCODE) { throw "Service exited with code $LASTEXITCODE" }
 } finally {

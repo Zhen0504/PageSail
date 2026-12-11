@@ -103,13 +103,14 @@ def fetch(request, stage, limit, timeout):
 
 
 class Cloud:
-    def __init__(self):
+    def __init__(self, *, oss_only=False):
         names = ("DASHSCOPE_API_KEY", "OSS_ACCESS_KEY_ID", "OSS_ACCESS_KEY_SECRET", "OSS_BUCKET_NAME")
-        missing = [name for name in names if not os.getenv(name, "").strip()]
+        missing = [name for name in (names[1:] if oss_only else names) if not os.getenv(name, "").strip()]
         if missing:
             raise ValueError("Missing configuration: " + ", ".join(missing))
         import oss2
-        self.api_key = clean_api_key(os.environ[names[0]])
+        self.api_key = None if oss_only else clean_api_key(os.environ[names[0]])
+        self.prefix = os.getenv("OSS_OBJECT_PREFIX", "pagesail-temp-tts").strip("/")
         bucket = os.environ[names[3]].strip()
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
             raise ValueError("Invalid OSS_BUCKET_NAME")
@@ -145,14 +146,20 @@ class Cloud:
             raise ProviderError("audio_invalid_wav") from None
 
     def publish(self, audio):
-        key = f"pagesail-temp-tts/{uuid.uuid4().hex}.wav"
+        key = "/".join(filter(None, (self.prefix, f"{uuid.uuid4().hex}.wav")))
         try:
             self.bucket.put_object(key, audio, headers={"Content-Type": "audio/wav"})
             expires = int(time.time()) + TTL
             return self.bucket.sign_url("GET", key, TTL), expires
         except Exception as exc:
             status = getattr(exc, "status", None)
-            raise ProviderError(f"oss_http_{status}" if isinstance(status, int) else "oss_unavailable") from None
+            label = f"oss_http_{status}" if isinstance(status, int) else "oss_unavailable"
+            code = getattr(exc, "code", "")
+            if code in {"AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "SecurityTokenExpired",
+                        "InvalidSecurityToken", "AccessKeyIdAndSecurityTokenNotMatch", "RequestTimeTooSkewed",
+                        "AccessForbidden", "BucketDisable", "NoSuchBucket"}:
+                label += "_" + code
+            raise ProviderError(label) from None
 
 
 class Mock:
@@ -229,7 +236,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mock", action="store_true")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--check-oss", action="store_true")
     args = parser.parse_args()
+    if args.check_oss:
+        cloud = Cloud(oss_only=True)
+        sample = Mock(0).synthesize("")
+        url, _ = cloud.publish(sample)
+        if fetch(url, "signed_get", MAX_AUDIO, 30) != sample:
+            raise ProviderError("signed_get_content_mismatch")
+        print("OSS OK: PutObject and signed GET verified (4044 bytes); no synthesis.")
+        return
     provider = None if args.mock else Cloud()
     with HTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.mode = "mock" if args.mock else "cloud"
@@ -243,5 +259,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         pass
-    except (ValueError, OSError, ImportError) as error:
+    except (ProviderError, ValueError, OSError, ImportError) as error:
         sys.exit(str(error))
