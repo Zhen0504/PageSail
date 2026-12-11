@@ -490,7 +490,6 @@ body {
   .section-back > button { display: flex; align-items: center; gap: 4px; }
   .section-back > button::after { content: '资源管理'; font-size: 14px; }
   .archive-view .section-header { width: 100%; }
-  .archive-view .section-header > .archive-generate { display: inline-flex; margin-inline-start: auto; }
 }
 
 /* 录音波纹：两个 span 各带两个伪元素，共 4 道波，每 0.9s 从麦克风向外推出一道；

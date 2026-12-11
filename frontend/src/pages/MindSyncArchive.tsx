@@ -507,10 +507,7 @@ export default function MindSyncArchive({
         <div className="text-center"><div className={cn("text-[11px] font-medium tracking-[0.3em] uppercase", isDarkMode ? "text-gray-400" : "text-gray-500")}>Mind Sync Archive</div>
           <h1 className="mt-2 text-lg font-semibold">思想织锦</h1>
         </div>
-        {archives.length > 0 ? (
-          <button onClick={handleTrigger} disabled={isGenerating || archives.some(item => item.status === 'pending')}
-            className="archive-generate rounded-full px-3 py-2 text-sm font-medium disabled:opacity-40">生成下一期</button>
-        ) : <div className="w-10" />}
+        <div className="w-10" />
       </header>
 
       {/* Content Area - Vertical Flow */}
@@ -716,11 +713,21 @@ export default function MindSyncArchive({
               >
                 {isLoadingMore ? '加载中...' : '加载更多归档'}
               </button>
-            ) : (
-              <p className={cn("text-xs text-center", isDarkMode ? "text-gray-500" : "text-gray-500")}>
-                已加载全部归档
-              </p>
-            )}
+            ) : null}
+            <div className="flex flex-wrap items-center justify-center gap-x-2 text-xs">
+              {!hasMore && <span className="text-gray-500">已加载全部归档</span>}
+              <button
+                type="button"
+                onClick={handleTrigger}
+                disabled={isGenerating || archives.some(item => item.status === 'pending')}
+                className={cn(
+                  "min-h-11 px-1 font-medium hover:underline disabled:opacity-50",
+                  isDarkMode ? "text-blue-300" : "text-blue-700",
+                )}
+              >
+                {isGenerating || archives.some(item => item.status === 'pending') ? '正在整理新一期…' : '把最近的阅读整理成新一期'}
+              </button>
+            </div>
           </div>
         )}
       </main>
