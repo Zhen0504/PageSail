@@ -71,8 +71,25 @@ class IntegrationTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as ctx:
                 post(base, "测试")
             self.assertEqual(ctx.exception.code, 502)
-            self.assertEqual(json.load(ctx.exception), {"error": "tts_or_audio_unavailable"})
+            self.assertEqual(json.load(ctx.exception), {"error": "dashscope_connection"})
             self.cloud.bucket.put_object.assert_not_called()
+
+    def test_download_stage_is_identifiable(self):
+        result = {"output": {"audio": {"url": "https://test.aliyuncs.com/result.wav"}}}
+        for response, expected in [(TimeoutError(), "audio_download_timeout"),
+                                   (io.BytesIO(b"invalid"), "audio_invalid_wav")]:
+            with self.subTest(expected=expected), running(self.cloud) as base, patch("service.urlopen",
+                    side_effect=[io.BytesIO(json.dumps(result).encode()), response]):
+                with self.assertRaises(HTTPError) as ctx:
+                    post(base, "测试")
+                self.assertEqual(json.load(ctx.exception), {"error": expected})
+                self.cloud.bucket.put_object.assert_not_called()
+
+    def test_invalid_key_rejected_without_echo(self):
+        self.assertEqual(service.clean_api_key("  example  "), "example")
+        with self.assertRaises(ValueError) as ctx:
+            service.clean_api_key("复制的命令 secret-example")
+        self.assertNotIn("secret-example", str(ctx.exception))
 
     def test_upload_failure_skips_signing(self):
         self.cloud.bucket.put_object.side_effect = ValueError("sensitive upstream detail")

@@ -5,13 +5,15 @@ import json
 import os
 import re
 import secrets
+import socket
+import ssl
 import sys
 import time
 import uuid
 import wave
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -34,6 +36,35 @@ def validate_wav(audio):
             raise ValueError("truncated WAV")
 
 
+def clean_api_key(value):
+    key = value.strip()
+    if not key or not key.isascii() or not key.isprintable() or any(c.isspace() for c in key):
+        raise ValueError("DASHSCOPE_API_KEY must contain only the key, without spaces or copied commands.")
+    return key
+
+
+def fetch(request, stage, limit, timeout):
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            data = response.read(limit + 1)
+    except HTTPError as exc:
+        raise ProviderError(f"{stage}_http_{exc.code}") from None
+    except (OSError, URLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ssl.SSLError):
+            detail = "tls"
+        elif isinstance(reason, TimeoutError):
+            detail = "timeout"
+        elif isinstance(reason, socket.gaierror):
+            detail = "dns"
+        else:
+            detail = "connection"
+        raise ProviderError(f"{stage}_{detail}") from None
+    if len(data) > limit:
+        raise ProviderError(f"{stage}_too_large")
+    return data
+
+
 class Cloud:
     def __init__(self):
         names = ("DASHSCOPE_API_KEY", "OSS_ACCESS_KEY_ID", "OSS_ACCESS_KEY_SECRET", "OSS_BUCKET_NAME")
@@ -41,7 +72,7 @@ class Cloud:
         if missing:
             raise ValueError("Missing configuration: " + ", ".join(missing))
         import oss2
-        self.api_key = os.environ[names[0]]
+        self.api_key = clean_api_key(os.environ[names[0]])
         bucket = os.environ[names[3]].strip()
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", bucket):
             raise ValueError("Invalid OSS_BUCKET_NAME")
@@ -59,21 +90,23 @@ class Cloud:
         payload = {"model": "qwen3-tts-flash", "input": {"text": text, "voice": "Cherry", "language_type": "Chinese"}}
         request = Request(self.endpoint, json.dumps(payload).encode(),
                           {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
+        body = fetch(request, "dashscope", 1024 * 1024, 90)
         try:
-            with urlopen(request, timeout=90) as response:
-                url = json.load(response)["output"]["audio"]["url"]
+            url = json.loads(body)["output"]["audio"]["url"]
+            if not isinstance(url, str) or not url:
+                raise ValueError()
             target = urlsplit(url)
-            if (target.scheme not in ("http", "https") or not target.hostname
-                    or not target.hostname.endswith(".aliyuncs.com") or target.username or target.password):
-                raise ValueError("invalid audio location")
-            with urlopen(target._replace(scheme="https").geturl(), timeout=60) as response:
-                audio = response.read(MAX_AUDIO + 1)
+        except (KeyError, ValueError, TypeError, UnicodeError):
+            raise ProviderError("dashscope_invalid_audio_response") from None
+        if (target.scheme not in ("http", "https") or not target.hostname
+                or not target.hostname.endswith(".aliyuncs.com") or target.username or target.password):
+            raise ProviderError("dashscope_invalid_audio_location")
+        audio = fetch(target._replace(scheme="https").geturl(), "audio_download", MAX_AUDIO, 60)
+        try:
             validate_wav(audio)
-            return audio
-        except HTTPError as exc:
-            raise ProviderError(f"tts_or_audio_http_{exc.code}") from None
-        except Exception:
-            raise ProviderError("tts_or_audio_unavailable") from None
+        except (wave.Error, EOFError, ValueError):
+            raise ProviderError("audio_invalid_wav") from None
+        return audio
 
     def publish(self, audio):
         key = f"pagesail-temp-tts/{uuid.uuid4().hex}.wav"
