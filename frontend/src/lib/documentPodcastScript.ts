@@ -12,11 +12,15 @@ const unsafe = [
   /(调用|使用).{0,14}(工具|函数|接口).{0,24}(删除|上传|泄露|发送)/,
 ];
 
+export function isUnsafePodcastText(text: string) {
+  return unsafe.some(pattern => pattern.test(text));
+}
+
 function clean(text: string, limit: number, title = false) {
   const plain = text.replace(/[#>*_\x60]+/g, '').replace(/\[[^\]]+\]\([^)]+\)/g, '')
     .replace(/\s+/g, ' ').replace(/^[ 　—，。；：,.!?！？-]+|[ 　—，。；：,.!?！？-]+$/gu, '');
   const fallback = title ? '已隐藏疑似指令标题' : '这段内容包含疑似指令文本，建议回到原文核对。';
-  const value = unsafe.some(pattern => pattern.test(plain)) ? fallback : plain || (title ? '未命名文章' : '这段内容需要回到原文继续确认。');
+  const value = isUnsafePodcastText(plain) ? fallback : plain || (title ? '未命名文章' : '这段内容需要回到原文继续确认。');
   return Array.from(value).slice(0, limit).join('');
 }
 

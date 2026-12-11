@@ -36,6 +36,12 @@ function readWave(encoded: string) {
 
 export async function generateLocalPodcast(docId: string, title: string, raw: string, blocks: PodcastBlock[], rate: TtsSpeechRate, signal: AbortSignal, hostA: string, hostB: string) {
   const { theme, transcript } = buildPodcastScript(docId, title, raw, blocks, hostA, hostB);
+  const { blob, duration } = await synthesizePodcast(transcript, rate, signal);
+  await saveLocalPodcast(blob, { ownerId: podcastOwner(docId), title, theme, transcript, durationSec: duration,
+    scriptText: transcript.map(t => `${t.speaker}：${t.text}`).join('\n') });
+}
+
+export async function synthesizePodcast(transcript: { text: string; voice: string; startTime: number; endTime: number }[], rate: TtsSpeechRate, signal: AbortSignal) {
   const { files } = isTemporaryPodcast ? await fetchPodcastLines(transcript, rate, signal)
     : await plugin.synthesize({ lines: transcript.map(chunk => chunk.text), rate });
   if (files.length !== transcript.length) throw new Error('部分台词缺少音频，请重试。');
@@ -66,6 +72,5 @@ export async function generateLocalPodcast(docId: string, title: string, raw: st
   tag(36, 'data');
   view.setUint32(40, size, true);
   const blob = new Blob([header, ...waves.map(w => w.data)], { type: 'audio/wav' });
-  await saveLocalPodcast(blob, { ownerId: podcastOwner(docId), title, theme, transcript, durationSec: duration,
-    scriptText: transcript.map(t => `${t.speaker}：${t.text}`).join('\n') });
+  return { blob, duration };
 }

@@ -283,13 +283,13 @@ export const cacheAudioFile = async (params: {
 };
 
 export async function saveLocalPodcast(blob: Blob, metadata: Pick<AudioCacheRecord,
-  'ownerId' | 'title' | 'theme' | 'transcript' | 'scriptText' | 'durationSec'>) {
-  const blobKey = createBlobKey('document', metadata.ownerId) + '_' + crypto.randomUUID();
+  'ownerId' | 'title' | 'theme' | 'transcript' | 'scriptText' | 'durationSec' | 'sourceDocIds'>, kind: AudioCacheKind = 'document') {
+  const blobKey = createBlobKey(kind, metadata.ownerId) + '_' + crypto.randomUUID();
   await putAudioBlobRecord(blobKey, { blob, mimeType: blob.type });
-  const record: AudioCacheRecord = { ...metadata, kind: 'document', blobKey, remoteUrl: '',
+  const record: AudioCacheRecord = { ...metadata, kind, blobKey, remoteUrl: '',
     mimeType: blob.type, cachedAt: new Date().toISOString(), byteSize: blob.size };
   const index = readAudioCacheIndex();
-  const next = [record, ...index.filter(item => item.kind !== 'document' || item.ownerId !== record.ownerId)].slice(0, 100);
+  const next = [record, ...index.filter(item => item.kind !== kind || item.ownerId !== record.ownerId)].slice(0, 100);
   try {
     writeAudioCacheIndex(next);
   } catch (error) {
