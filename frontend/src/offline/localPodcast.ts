@@ -34,8 +34,8 @@ function readWave(encoded: string) {
   throw new Error('系统未返回完整的 PCM 音频，请检查中文离线语音包。');
 }
 
-export async function generateLocalPodcast(docId: string, title: string, raw: string, blocks: PodcastBlock[], rate: TtsSpeechRate, signal: AbortSignal) {
-  const { theme, transcript } = buildPodcastScript(docId, title, raw, blocks);
+export async function generateLocalPodcast(docId: string, title: string, raw: string, blocks: PodcastBlock[], rate: TtsSpeechRate, signal: AbortSignal, hostA: string, hostB: string) {
+  const { theme, transcript } = buildPodcastScript(docId, title, raw, blocks, hostA, hostB);
   const { files } = isTemporaryPodcast ? await fetchPodcastLines(transcript, rate, signal)
     : await plugin.synthesize({ lines: transcript.map(chunk => chunk.text), rate });
   if (files.length !== transcript.length) throw new Error('部分台词缺少音频，请重试。');

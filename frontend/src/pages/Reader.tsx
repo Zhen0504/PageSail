@@ -136,7 +136,7 @@ import type { ImageAssetItem } from '../types/document';
 import { stripMarkdownSyntax } from '../lib/readerAnchor';
 import { generateLocalPodcast } from '../offline/localPodcast';
 
-import { isTemporaryPodcast, isClientPodcast, podcastOwner, podcastDescription } from '../lib/podcastBackend';
+import { isTemporaryPodcast, isClientPodcast, podcastOwner, describePodcast } from '../lib/podcastBackend';
 
 type AnchoredTranscriptChunk = {
   voice?: string;
@@ -1314,6 +1314,7 @@ export default function Reader({
   const [podcastModalMessage, setPodcastModalMessage] = useState(
     '当前文章还没有可播放播客，是否现在开始异步生成？',
   );
+  const podcastDescription = describePodcast(ttsPreferences.hostA, ttsPreferences.hostB);
   const [podcastModalCanGenerate, setPodcastModalCanGenerate] = useState(true);
   const [isPodcastLoading, setIsPodcastLoading] = useState(false);
   const [wormholeParagraphId, setWormholeParagraphId] = useState<string | null>(null);
@@ -3333,7 +3334,7 @@ export default function Reader({
           throw new Error('请先打开并缓存完整正文，再生成伴读播客。');
         setPodcastModalTitle('正在生成本篇伴读播客');
         setPodcastModalMessage(podcastDescription);
-        await generateLocalPodcast(currentReadingDocument.id, readingTitle, readingSourceContent, readingBlocks, ttsPreferences.speechRate, controller.signal);
+        await generateLocalPodcast(currentReadingDocument.id, readingTitle, readingSourceContent, readingBlocks, ttsPreferences.speechRate, controller.signal, ttsPreferences.hostA, ttsPreferences.hostB);
         if (!controller.signal.aborted) await openCachedDocumentPodcastPlayer(controller.signal);
         return;
       }

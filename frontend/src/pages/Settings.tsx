@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { isTemporaryPodcast } from '../lib/podcastBackend';
 import { motion } from 'motion/react';
 import { ArrowLeft, BookOpen, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -12,7 +14,7 @@ import {
   type ReadingWidth,
 } from '../lib/readingPreferences';
 import { ANSWER_LENGTH_OPTIONS, EVIDENCE_DENSITY_OPTIONS } from '../lib/readerQaPreferences';
-import { TTS_SPEECH_RATE_OPTIONS, TTS_VOICE_OPTIONS } from '../lib/ttsPreferences';
+import { podcastVoices } from '../lib/ttsPreferences';
 
 type SettingsSectionMeta = {
   key: string;
@@ -46,8 +48,30 @@ export default function Settings({ onBack }: { onBack: () => void }) {
     resetReaderQaPreferences,
     ttsPreferences,
     updateTtsPreferences,
-    resetTtsPreferences,
+
   } = useAppStore();
+  const preview = useRef<HTMLAudioElement | null>(null);
+  const [playingPreview, setPlayingPreview] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  useEffect(() => () => { preview.current?.pause(); }, []);
+  function stopPreview() {
+    preview.current?.pause();
+    preview.current = null;
+    setPlayingPreview('');
+    setPreviewError('');
+  }
+  async function playPreview(host: string, voice: string) {
+    const wasPlaying = host === playingPreview;
+    stopPreview();
+    if (wasPlaying) return;
+    useAppStore.getState().pausePlayback();
+    const audio = new Audio(import.meta.env.BASE_URL + 'voice-previews/' + encodeURIComponent(voice) + '.mp3');
+    preview.current = audio;
+    setPlayingPreview(host);
+    audio.onended = () => { if (preview.current === audio) stopPreview(); };
+    try { await audio.play(); }
+    catch { if (preview.current === audio) { stopPreview(); setPreviewError('此版本尚未包含该音色的试听。'); } }
+  }
   const isDarkMode = theme === 'dark';
 
   const segmentClass = (active: boolean) =>
@@ -331,7 +355,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
                 朗读与播客
               </h2>
               <p className={cn('mt-1 text-sm leading-6', isDarkMode ? 'text-gray-400' : 'text-gray-600')}>
-                语速和音色只影响之后新生成的单篇播客与思想织锦，已生成音频保持原样。
+                {isTemporaryPodcast ? "选择两位主持人的音色，生成下一篇伴读时使用。" : "播放时可在播放器右上角调整倍速。"}
               </p>
             </div>
             <div
@@ -344,50 +368,21 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             </div>
           </div>
           <div className="mt-4 space-y-5">
-            <div className="space-y-2">
-              <span className={cn('text-sm font-medium', isDarkMode ? 'text-gray-300' : 'text-gray-600')}>语速</span>
-              <div className={segmentGroupClass}>
-                {TTS_SPEECH_RATE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => updateTtsPreferences({ speechRate: option.value })}
-                    className={segmentClass(ttsPreferences.speechRate === option.value)}
-                    title={option.helper}
-                  >
-                    {option.label}
-                  </button>
-                ))}
+            {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => (
+              <div key={host} className="space-y-2">
+                <label htmlFor={host} className="block text-sm font-medium">单篇伴读 · 主持人 {host === 'hostA' ? 'A' : 'B'}</label>
+                <select id={host} value={ttsPreferences[host]} className="w-full rounded-lg border border-current/20 bg-transparent px-3 py-2"
+                  onChange={e => { stopPreview(); updateTtsPreferences({ [host]: e.target.value }); }}>
+                  {podcastVoices.map(v => <option key={v.id} value={v.id}>{v.name} {v.id}（{v.gender}）</option>)}
+                </select>
+                <button type="button" className="rounded-full border border-current/20 px-3 py-1 text-xs"
+                  onClick={() => void playPreview(host, ttsPreferences[host])}>{playingPreview === host ? '停止试听' : '试听音色'}</button>
               </div>
-            </div>
+            ))}
+            {previewError && <p role="status" className="text-xs">{previewError}</p>}
 
-            <div className="space-y-2">
-              <span className={cn('text-sm font-medium', isDarkMode ? 'text-gray-300' : 'text-gray-600')}>音色</span>
-              <div className={segmentGroupClass}>
-                {TTS_VOICE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    onClick={() => updateTtsPreferences({ voice: option.value })}
-                    className={segmentClass(ttsPreferences.voice === option.value)}
-                    title={option.helper}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div
-              className={cn(
-                'rounded-2xl border px-4 py-3 text-sm leading-6',
-                isDarkMode ? 'border-white/6 bg-white/[0.02] text-gray-400' : 'border-black/5 bg-[#FAFAFA] text-gray-600',
-              )}
-            >
-              当前：{TTS_SPEECH_RATE_OPTIONS.find((option) => option.value === ttsPreferences.speechRate)?.label}
-              语速 · {ttsPreferences.voice} 音色
-            </div>
-
-            <button
-              onClick={resetTtsPreferences}
+            {isTemporaryPodcast && (<button
+              onClick={() => { stopPreview(); updateTtsPreferences({ hostA: "Elias", hostB: "Ethan" }); }}
               className={cn(
                 'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors',
                 isDarkMode
@@ -396,8 +391,8 @@ export default function Settings({ onBack }: { onBack: () => void }) {
               )}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              恢复默认朗读偏好
-            </button>
+              恢复默认主持人
+            </button>)}
           </div>
         </section>
 

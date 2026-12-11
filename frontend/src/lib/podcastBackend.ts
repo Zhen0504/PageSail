@@ -7,9 +7,9 @@ export const isDevicePodcast = selected === 'device';
 export const isClientPodcast = isDevicePodcast || isTemporaryPodcast;
 export const podcastMode = selected === 'temporary-mock' ? 'mock' : 'cloud';
 export const podcastOwner = (docId: string) => isTemporaryPodcast ? 'tts-' + podcastMode + ':' + docId : docId;
-export const podcastDescription = isTemporaryPodcast
-  ? (podcastMode === 'mock' ? '电脑替身 · 静音测试' : '电脑百炼 · OSS 音频') + '，主持人 A 使用 Elias，主持人 B 使用 Ethan。'
-  : '使用系统中文离线音色和设置中的语速，在本机生成本篇对谈。';
+export const describePodcast = (hostA: string, hostB: string) => isTemporaryPodcast
+  ? (podcastMode === 'mock' ? '电脑替身 · 静音测试' : '电脑百炼 · OSS 音频') + `，主持人 A 使用 ${hostA}，主持人 B 使用 ${hostB}。`
+  : '使用系统中文离线音色，在本机生成本篇对谈。';
 
 const bridge = registerPlugin<{
   fetch(options: {base: string; mode: string; text?: string; voice?: string; rate?: TtsSpeechRate}): Promise<{file?: string}>;

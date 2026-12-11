@@ -20,7 +20,7 @@ function clean(text: string, limit: number, title = false) {
   return Array.from(value).slice(0, limit).join('');
 }
 
-export function buildPodcastScript(docId: string, title: string, raw: string, blocks: PodcastBlock[]) {
+export function buildPodcastScript(docId: string, title: string, raw: string, blocks: PodcastBlock[], hostA = 'Elias', hostB = 'Ethan') {
   const name = clean(title, 40, true);
   const rawSegments = raw.replace(/\r\n/g, '\n').trim().split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
   if (!blocks.length) throw new Error('请先缓存完整正文。');
@@ -48,7 +48,7 @@ export function buildPodcastScript(docId: string, title: string, raw: string, bl
       '再往下读时，可以追问一个小问题：' + sentence + '。它和前面的说法之间，是补充、转折，还是条件限制？',
       '收束时别急着下结论。原文最后能支持到的是：' + sentence + '。超出这部分的判断，最好回到正文再核对。',
     ];
-    return { id: 'chunk-' + (i + 1), speaker: i % 2 ? '主持人B' : '主持人A', voice: i % 2 ? 'Ethan' : 'Elias',
+    return { id: 'chunk-' + (i + 1), speaker: i % 2 ? '主持人B' : '主持人A', voice: i % 2 ? hostB : hostA,
       text: lines[i], source_doc_id: docId, source_paragraph_id: block.id, source_paragraph_index: block.index,
       startTime: 0, endTime: 0 };
   });

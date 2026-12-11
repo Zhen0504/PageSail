@@ -18,6 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+PODCAST_VOICES = ('Cherry', 'Serena', 'Elias', 'Ethan', 'Neil', 'Eldric Sage')
 PODCAST_MODEL = os.getenv("PODCAST_TTS_MODEL", "qwen3-tts-flash")
 TTL = 900
 MAX_AUDIO = 16 * 1024 * 1024
@@ -229,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "invalid_json"})
         voice = data.get("voice", "Cherry")
         rate = data.get("rate", "normal")
-        if voice not in ("Cherry", "Elias", "Ethan") or rate not in ("slow", "normal", "fast"):
+        if voice not in PODCAST_VOICES or rate not in ("slow", "normal", "fast"):
             return self.reply(400, {"error": "invalid_voice_or_rate"})
         try:
             provider = self.server.provider

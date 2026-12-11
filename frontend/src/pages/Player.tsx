@@ -1,5 +1,6 @@
 import { podcastOwner } from '../lib/podcastBackend';
 import { AnimatePresence, motion } from 'motion/react';
+import { playbackRates } from '../lib/ttsPreferences';
 import { Check, ChevronDown, Download, MoreHorizontal, Play, Pause, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { CSSProperties } from 'react';
@@ -89,6 +90,8 @@ export default function Player({
   const transcriptContainerRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLDivElement>(null);
   const [isUserScrolling, setIsUserScrolling] = useState(false);
+  const playbackRate = useAppStore(s => s.ttsPreferences.playbackRate);
+  const updateTtsPreferences = useAppStore(s => s.updateTtsPreferences);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isAudioCachedLocally, setIsAudioCachedLocally] = useState(false);
   const [isAudioActionPending, setIsAudioActionPending] = useState(false);
@@ -566,10 +569,14 @@ export default function Player({
         <button onClick={onBack} className={cn("p-2 -ml-2 rounded-full transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}>
           <ChevronDown className={cn("w-6 h-6", isDarkMode ? "text-gray-300" : "text-gray-600")} />
         </button>
-        <div className="text-center">
+        <div className="absolute left-1/2 -translate-x-1/2 text-center">
           <span className={cn("text-[10px] font-bold uppercase tracking-[0.2em]", isDarkMode ? "text-gray-500" : "text-gray-400")}>AUDIO DIGEST</span>
         </div>
-        <div className="relative" ref={menuContainerRef}>
+        <div className="relative flex items-center gap-2" ref={menuContainerRef}>
+          <select aria-label="播放倍速" value={playbackRate} onChange={e => updateTtsPreferences({ playbackRate: Number(e.target.value) })}
+            className="rounded-full border border-current/20 bg-transparent px-2 py-1 text-xs tabular-nums">
+            {playbackRates.map(rate => <option key={rate} value={rate}>{rate === 1 ? '1.0' : rate}×</option>)}
+          </select>
           <button
             onClick={() => setIsMenuOpen((open) => !open)}
             className={cn("p-2 -mr-2 rounded-full transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}

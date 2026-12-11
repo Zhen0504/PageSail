@@ -78,7 +78,7 @@ class IntegrationTests(unittest.TestCase):
             service.prepare_wav(self.audio[:-2])
 
     def test_role_voices_reach_upstream_and_are_acknowledged(self):
-        for voice in ("Elias", "Ethan"):
+        for voice in ("Cherry", "Serena", "Elias", "Ethan", "Neil", "Eldric Sage"):
             result = {"output": {"audio": {"url": "https://example.aliyuncs.com/test.wav"}}}
             self.cloud.bucket.sign_url.return_value = "https://example.invalid/audio"
             with self.subTest(voice=voice), running(self.cloud) as base, patch("service.urlopen", side_effect=[

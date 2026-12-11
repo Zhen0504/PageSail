@@ -65,6 +65,15 @@ export default function App() {
     }
   };
   const audioRef = useRef<HTMLAudioElement>(null);
+  const playbackRate = useAppStore(s => s.ttsPreferences.playbackRate);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.defaultPlaybackRate = playbackRate;
+      audio.playbackRate = playbackRate;
+      audio.preservesPitch = true;
+    }
+  }, [playbackRate, audioUrl]);
   const currentViewRef = useRef<AppView>('home');
   const navTransitionRef = useRef<Promise<void>>(Promise.resolve());
   const mountedRef = useRef(false);
