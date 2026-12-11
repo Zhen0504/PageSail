@@ -390,6 +390,14 @@ body {
   .player-panes ~ footer { grid-area: 3 / 1; width: 100%; padding-bottom: max(24px,env(safe-area-inset-bottom)); }
   .reader-insight { inset: clamp(76px,var(--insight-top,20vh),max(76px,calc(100dvh - 360px))) auto auto clamp(16px,var(--insight-left,55vw),calc(100vw - 376px)); width: 360px; height: auto; max-height: min(340px,calc(100dvh - 100px)); border-radius: 24px; }
 }
+@media (orientation: portrait) {
+  .archive-view .section-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .archive-view .section-header > button { justify-self: start; }
+  .archive-view .section-header > .text-center { grid-column: 2; text-align: center; }
+}
 @media (min-width: 700px) and (orientation: portrait) {
   .graph-overlay { display: flex; flex-direction: column; justify-content: end; }
   .graph-inspector { position: relative; bottom: 12px; width: calc(100% - 48px); max-height: 45dvh; border-radius: 24px; }
