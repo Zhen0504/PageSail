@@ -15,7 +15,7 @@ import {
   isAudioCached,
   listCachedAudioRecords,
   removeCachedAudio,
-  resolvePreferredAudioSource,
+  resolveArchiveAudio,
   updateCachedAudioMetadata,
 } from '../offline/audioCache';
 import type { MindSyncArchiveItem } from '../types/mindSync';
@@ -341,7 +341,7 @@ export default function MindSyncArchive({
       const created = await triggerMindSync({
         force_regenerate: true,
         speech_rate: ttsPreferences.speechRate,
-        tts_voice: ttsPreferences.voice,
+        host_a: ttsPreferences.hostA, host_b: ttsPreferences.hostB,
       });
       setArchives((prev) => [created, ...prev.filter((item) => item.archive_id !== created.archive_id)]);
       setNextOffset((prev) => prev + 1);
@@ -403,7 +403,9 @@ export default function MindSyncArchive({
       savedDuration > 0 &&
       savedProgress >= Math.max(0, savedDuration - RESUME_RESTART_THRESHOLD_SEC);
     const resumeSec = nearEnd ? 0 : savedProgress;
-    const source = await resolvePreferredAudioSource('mind_sync', item.archive_id, item.audio_url);
+    const source = await resolveArchiveAudio({kind: 'mind_sync', ownerId: item.archive_id, remoteUrl: item.audio_url,
+      title: item.theme, theme: item.theme, scriptText: item.script_text, sourceDocIds: item.source_doc_ids,
+      transcript: item.transcript, durationSec: item.duration_sec});
     const effectiveTheme = source.source === 'local' ? source.record?.theme || item.theme : item.theme;
     const effectiveScript =
       source.source === 'local'
@@ -412,7 +414,7 @@ export default function MindSyncArchive({
 
     setAudioData(
       source.playbackUrl,
-      Array.isArray(source.record?.transcript) ? source.record.transcript : buildTranscriptFromScript(effectiveScript, effectiveTheme),
+      Array.isArray(source.record?.transcript) && source.record.transcript.length ? source.record.transcript : item.transcript?.length ? item.transcript : buildTranscriptFromScript(effectiveScript, effectiveTheme),
       {
         archiveId: item.archive_id,
         theme: effectiveTheme,
@@ -434,7 +436,7 @@ export default function MindSyncArchive({
     try {
       const updated = await retryMindSyncArchive(archiveId, {
         speech_rate: ttsPreferences.speechRate,
-        tts_voice: ttsPreferences.voice,
+        host_a: ttsPreferences.hostA, host_b: ttsPreferences.hostB,
       });
       setArchives((prev) => prev.map((item) => (item.archive_id === archiveId ? updated : item)));
       setHasMore(true);

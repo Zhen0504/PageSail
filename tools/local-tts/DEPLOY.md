@@ -48,8 +48,6 @@ python -m venv .venv
 
 按 Ctrl+C 停止。`TTS_PROVIDER=mock` 时可直接用系统 Python 运行 access.py 和 run.py，无需安装 oss2。原有 `Start-Tts.ps1 -Prompt`、`-Mock`、`-CheckOss` 入口继续可用。本机请求脚本 `Test-Tts.ps1 -Port 8765` 兼容旧服务；受保护的调试实例可在该终端用 `$env:PAGESAIL_TTS_ACCESS_CODE=(Get-Content -Raw .\tablet-01.code).Trim()` 配置测试授权，仅发送到合成接口。调试 APK 通过 `adb reverse tcp:8765 tcp:8765` 连接环回 HTTP，远程部署使用 HTTPS。
 
-## 在平板切换
+## 当前平板版本
 
-偏好设置 → 朗读与播客 → 播客服务 → 独立播客服务，输入 HTTPS 地址和该实例签发的访问码，点「验证并启用」。验证版本、模式和授权后应用重新载入。展开设置可看到实例名。可离线切换已验证的地址以重播此前为该地址缓存的单篇。旧 APK 须首次升级至带此设置的版本；之后换部署无需打包。选「安装包默认配置」可回到原 USB 环境，选「团队服务器任务」使用原业务 API 与设备认证，其他业务的地址始终沿用原配置。服务生成中的请求先完成再切换。访问码按服务地址存入 App 私有偏好；原设备密钥仅用于团队业务 API。
-
-阅读器中点耳机，再点「立即生成」；思想织锦从归档底部或空状态生成。更换到新地址时同一文章会生成该地址的新单篇，不覆盖原地址缓存。离线或签名 URL 过期后，已完整下载的音频仍可播放。停服后新生成将提示失败。/health、/access 验证均不调用百炼；真实 /tts 会产生合成与存储费用。
+本工具用于历史联调。当前 App 使用原业务 API，部署见[团队后端说明](../../deploy/podcast-service/README.md)。

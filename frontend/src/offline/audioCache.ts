@@ -336,6 +336,14 @@ export const resolvePreferredAudioSource = async (
   throw new Error('No cached audio or remote audio available');
 };
 
+export async function resolveArchiveAudio(params: Parameters<typeof cacheAudioFile>[0]) {
+  const matches = (r: AudioCacheRecord) => !params.podcastId || r.podcastId === params.podcastId;
+  const source = await resolvePreferredAudioSource(params.kind, params.ownerId, params.remoteUrl, matches);
+  if (source.source === 'local') return source;
+  await cacheAudioFile(params);
+  return resolvePreferredAudioSource(params.kind, params.ownerId, null, matches);
+}
+
 export const removeCachedAudio = async (
   kind: AudioCacheKind,
   ownerId: string,

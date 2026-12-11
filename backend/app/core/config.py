@@ -47,7 +47,10 @@ class Settings(BaseSettings):
     qwen_summary_enable_thinking: bool = False
     qwen_reader_qa_enable_thinking: bool = False
     qwen_asr_model: str = "qwen3-asr-flash"
-    qwen_tts_model: str = "qwen3-tts-instruct-flash"
+    qwen_tts_model: str = "qwen3-tts-flash"
+    qwen_tts_endpoint: str = "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+    oss_region: str = ""
+    oss_security_token: str = ""
     qwen_tts_voice: str = "Elias"
     qwen_tts_voice_a: str = "Elias"
     qwen_tts_voice_b: str = "Ethan"

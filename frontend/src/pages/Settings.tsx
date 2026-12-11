@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import PodcastServiceSettings from '../components/PodcastServiceSettings';
-import { isTemporaryPodcast } from '../lib/podcastBackend';
 import { motion } from 'motion/react';
 import { ArrowLeft, BookOpen, Play, Square, Headphones, MessageCircle, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -363,7 +361,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
                 朗读与播客
               </h2>
               <p className={cn('mt-1 text-sm leading-6', isDarkMode ? 'text-gray-400' : 'text-gray-600')}>
-                {isTemporaryPodcast ? "选择两位主持人的音色，生成下一篇伴读时使用。" : "播放时也可在控制区右侧调整倍速。"}
+                选择两位主持人的音色，生成下一篇伴读时使用。
               </p>
             </div>
             <div
@@ -386,7 +384,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
                 ))}
               </div>
             </div>
-            {isTemporaryPodcast && (['hostA', 'hostB'] as const).map(host => {
+            {(['hostA', 'hostB'] as const).map(host => {
               const label = '主持人 ' + (host === 'hostA' ? 'A' : 'B');
               const listening = playingPreview === host;
               const selected = podcastVoices.find(v => v.id === ttsPreferences[host])!;
@@ -409,7 +407,7 @@ export default function Settings({ onBack }: { onBack: () => void }) {
             })}
             {previewError && <p role="status" className="text-xs">{previewError}</p>}
 
-            {isTemporaryPodcast && (<button
+            {(<button
               onClick={() => { stopPreview(); updateTtsPreferences({ hostA: "Elias", hostB: "Ethan" }); }}
               className={cn(
                 'inline-flex w-full items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors',
@@ -421,7 +419,6 @@ export default function Settings({ onBack }: { onBack: () => void }) {
               <RotateCcw className="h-3.5 w-3.5" />
               恢复默认主持人
             </button>)}
-            <PodcastServiceSettings />
           </div>
         </section>
 

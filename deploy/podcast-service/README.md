@@ -1,12 +1,28 @@
-# PageSail 播客服务部署
+# 部署团队业务后端的播客功能
 
-本目录供负责部署单篇伴读和思想织锦语音服务的同学使用。下载 [播客服务部署包](PageSail-podcast-service.zip)，解压后进入 `tools/local-tts/`。包中包含服务源码、安装脚本、配置模板、访问码工具和完整部署指南。
+单篇伴读和思想织锦由现有 FastAPI 业务后端接收、鉴权、限流并执行后台生成任务。部署者可以使用本分支或同目录的 PageSail-podcast-service.zip。压缩包内的 backend、docker-compose.yml 和 .env.example 用于构建同一后端。平板使用原业务 API 地址和设备身份。
 
-## 部署到团队服务器
+## 配置与部署
 
-1. 准备 Linux/systemd 主机、Python 3.11、Nginx、HTTPS 域名和证书，以及已获授权的百炼和私有 OSS 配置。
-2. 在解压后的 `tools/local-tts/` 执行 `sudo sh install-release.sh v1`。参照 [配置模板](../../tools/local-tts/service.env.example) 填写服务器上的 `/etc/pagesail-tts/service.env`。
-3. 按 [完整部署指南](../../tools/local-tts/DEPLOY.md) 启动服务、配置 HTTPS、检查健康状态，并为平板签发访问码。解压包内也附有这份指南（`DEPLOY.md`）。
-4. 把 HTTPS 服务地址和该设备的访问码交给平板使用者。在「偏好设置 → 朗读与播客 → 播客服务 → 独立播客服务」填写两项，点击「验证并启用」。打开一篇尚未生成播客的文章，生成并试听，确认命中新服务。
+1. 使用团队已有的 Supabase 项目、设备认证配置和 HTTPS 业务域名，备份数据库及原后端镜像。全新数据库按 backend/migrations 编号执行 001–016。已部署 001–015 的环境执行 016_mind_sync_transcript.sql。它为思想织锦归档增加默认空数组的 transcript 列。单篇复用 006 的 transcript 列。已有音频、字幕和进度可继续读取。
+2. 保留团队实际根目录 .env，在其中按 .env.example 增补播客字段。仅首次部署从模板复制。QWEN_API_KEY 为百炼 Key；TTS_PROVIDER=qwen，QWEN_TTS_MODEL=qwen3-tts-flash，QWEN_TTS_ENDPOINT 填模型所在地域的完整 HTTPS 生成地址（模板是北京）。同一后端其他 AI 功能也使用 QWEN_API_KEY，部署者需确认该 Key 的业务授权。OSS_BUCKET、OSS_ENDPOINT、OSS_REGION 填私有桶名、可从后端访问的外网 HTTPS Endpoint 和对应签名地域；OSS_ACCESS_KEY_ID、OSS_ACCESS_KEY_SECRET 及可选 OSS_SECURITY_TOKEN 只在服务器设置。授予 podcasts/ 下的 PutObject、GetObject 权限，若支持归档删除还需 DeleteObject。启用出站白名单时须允许桶域名；保留其他功能原有白名单。
+3. 在项目根（解压包亦同）使用原 Compose 项目名、已有数据卷和同一套反向代理部署。
 
-仓库中的 [服务源码与脚本](../../tools/local-tts/) 是部署包的来源。本包对应服务源码版本 `6afd401`。
+```sh
+docker compose config --quiet
+docker compose build backend
+docker compose up -d backend
+curl -fsS http://127.0.0.1:8000/api/health
+```
+
+健康响应应含 db_connected=true 和 podcast_protocol="measured-v1"。由团队原 HTTPS 入口转发 /api/。升级前保留原镜像标签；回滚时恢复旧镜像与环境配置并重启 backend，可保留新增字幕列。使用旧后端时新版平板会在新合成前提示版本不足。
+
+## 接口与兼容
+
+- 现有单篇 generate/latest 和思想织锦 trigger/auto-trigger-if-needed/archives/retry/progress 接口沿用 X-Device-UUID、X-Device-Secret。新请求附加 host_a、host_b；未提供这两个字段的旧调用保留原 tts_voice 行为。新版不会用全局音色覆盖选定的两位主持人。
+- 沿用原台词和原文锚点。按台词实测 WAV 帧数，拼接的整期文件上传至私有桶 podcasts/<device_uuid>/。归档和后台任务保存稳定对象位置。读取私有播客时按设备路径校验，并签发 15 分钟有效的 GET；音频代理每次读取会重新签名。已完成的本机缓存可离线重播。
+- 旧归档缺少逐句时间时保留原播放器兼容逻辑。旧平板工具生成的本地记录在升级后可读取；真机验收应选择从未生成的测试文档以排除缓存。旧服务地址和访问码不参与路由。独立调试工具仍位于 tools/local-tts，仅供隔离实验。
+
+## 平板验收
+
+安装同签名、指向团队业务域名的 APK。在「偏好设置 → 朗读与播客」选两种不同主持人，进入已同步文档点耳机生成；播放后双击第二句，核对跳转段落。在「思想织锦」用空状态或列表末尾入口生成，再打开本期播放。断开业务后端，重开应用，验证两种已播放的音频都能重播。生产部署、真实云调用与数据库迁移由有权限的团队成员执行。

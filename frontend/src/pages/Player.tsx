@@ -27,6 +27,7 @@ export default function Player({
     duration,
     currentAudioKind,
     currentAudioDocumentId,
+    currentAudioCacheOwnerId,
     currentMindSyncArchiveId,
     currentDocumentPodcastId,
     currentMindSyncTheme,
@@ -113,7 +114,7 @@ export default function Player({
   const playerRootRef = useRef<HTMLDivElement>(null);
 
   const currentAudioOwnerId =
-    currentAudioKind === 'document' && currentAudioDocumentId ? podcastOwner(currentAudioDocumentId) : currentMindSyncArchiveId;
+    currentAudioKind === 'document' && currentAudioDocumentId ? (currentAudioCacheOwnerId || podcastOwner(currentAudioDocumentId)) : currentMindSyncArchiveId;
 
   const currentAudioTitle =
     currentAudioKind === 'document'
