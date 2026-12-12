@@ -49,6 +49,11 @@ export const askReaderQaStream = async (
     window.clearTimeout(connectTimeoutId);
   }
 
+  if (response.status === 429) {
+    const payload = await response.json().catch(() => null);
+    const detail = payload?.detail;
+    throw new Error(typeof detail?.message === 'string' ? detail.message : '请求过于频繁，请稍后再试');
+  }
   if (!response.ok || !response.body) {
     throw new Error(`API request failed: ${response.status} ${response.statusText}`);
   }
@@ -100,15 +105,23 @@ export const askReaderQaStream = async (
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    const blocks = buffer.split('\n\n');
-    buffer = blocks.pop() ?? '';
-    blocks.forEach(handleEvent);
-    if (done) {
-      break;
+  try {
+    while (!receivedDone) {
+      const idleTimer = window.setTimeout(() => connectController.abort(), 45_000);
+      try {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+        const blocks = buffer.split(/\r?\n\r?\n/);
+        buffer = blocks.pop() ?? '';
+        blocks.forEach(handleEvent);
+        if (done) break;
+      } finally {
+        window.clearTimeout(idleTimer);
+      }
     }
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 
   if (buffer.trim()) {

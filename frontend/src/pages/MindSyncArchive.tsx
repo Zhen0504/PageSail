@@ -475,11 +475,11 @@ export default function MindSyncArchive({
 
   return (
     <motion.div 
-      initial={{ opacity: 0, y: 20 }} 
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0.85 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.12 }}
       className={cn(
-        "min-h-screen flex flex-col font-sans transition-colors duration-700 relative overflow-hidden",
+        "archive-view min-h-screen flex flex-col font-sans transition-colors duration-700 relative overflow-hidden",
         isDarkMode ? "bg-[#151518] text-[#E0E0E0]" : "bg-[#F9F8F6] text-[#2C2C2C]"
       )}
     >
@@ -498,15 +498,15 @@ export default function MindSyncArchive({
 
       {/* Header */}
       <header className={cn(
-        "sticky top-0 z-50 flex items-center justify-between p-6 backdrop-blur-2xl transition-colors duration-700 border-b",
+        "section-header sticky top-0 z-50 flex items-center justify-between p-6 backdrop-blur-2xl transition-colors duration-700 border-b",
         isDarkMode ? "bg-[#151518]/72 border-white/5" : "bg-[#F9F8F6]/78 border-black/5"
       )}>
         <button onClick={onBack} className={cn("p-2 -ml-2 rounded-full transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}>
           <ArrowLeft className={cn("w-6 h-6", isDarkMode ? "text-gray-300" : "text-gray-600")} />
         </button>
-        <h1 className={cn("text-[11px] font-medium tracking-[0.3em] uppercase", isDarkMode ? "text-gray-400" : "text-gray-500")}>
-          MIND SYNC ARCHIVE
-        </h1>
+        <div className="text-center"><div className={cn("text-[11px] font-medium tracking-[0.3em] uppercase", isDarkMode ? "text-gray-400" : "text-gray-500")}>Mind Sync Archive</div>
+          <h1 className="mt-2 text-lg font-semibold">思想织锦</h1>
+        </div>
         <div className="w-10" /> {/* Spacer */}
       </header>
 
@@ -580,7 +580,7 @@ export default function MindSyncArchive({
             </div>
 
             {/* Memory Cards */}
-            <div className="flex flex-col gap-5 pl-12">
+            <div className="archive-month flex flex-col gap-5 pl-12">
               {group.items.map((item) => (
                 <motion.div
                   key={item.archive_id}

@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction, type TouchEvent } from 'react';
+import { sheetMotion } from '../lib/sheetMotion';
+import { HomeCreateMenu } from '../components/HomeCreateMenu';
+import { startVoiceRippleMeter } from '../lib/voiceRippleMeter';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction, type TouchEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Plus, Sparkles, X, Edit3, Link as LinkIcon, FileText, Mic, Aperture, Sun, Moon, HardDrive, Info, Clipboard, UploadCloud, RotateCcw, Keyboard, File as FileIcon, Check, Play, Headphones, Layers, AlertCircle, Inbox, EyeOff, SlidersHorizontal, ArrowUp } from 'lucide-react';
+import { Search, Sparkles, X, Mic, Aperture, Sun, Moon, HardDrive, Info, Clipboard, UploadCloud, RotateCcw, Keyboard, File as FileIcon, Check, Play, Headphones, Layers, AlertCircle, Inbox, EyeOff, SlidersHorizontal, ArrowUp } from 'lucide-react';
 import { Skeleton, Spin } from 'antd';
 import { LoadingOutlined } from '@ant-design/icons';
 import { useAppStore } from '../store/useAppStore';
@@ -29,6 +32,7 @@ import {
 import {
   formatReadSeconds,
   getMostRecentReadingProgress,
+  getReadingProgressByDocId,
   removeReadingProgress,
   type ReadingProgressEntry,
 } from '../offline/readingProgress';
@@ -87,7 +91,7 @@ import type { MindSyncArchiveItem } from '../types/mindSync';
 import { finishMindSyncAutoCheck, reserveMindSyncAutoCheck } from '../offline/mindSyncAutoCheck';
 import { isMindSyncArchiveRead } from '../offline/mindSyncReadState';
 
-type UploadStage = 'idle' | 'uploading' | 'queued' | 'processing' | 'ready' | 'failed';
+type UploadStage = 'idle' | 'uploading' | 'queued' | 'processing' | 'ready' | 'failed' | 'status_unavailable';
 
 type SelectedFileState = {
   file: File;
@@ -233,15 +237,13 @@ const formatRelativeDateTime = (value: string | null | undefined): string => {
   return `${Math.max(1, Math.floor(delta / 86_400_000))} 天前`;
 };
 
-export default function Home({ onNavigate }: { onNavigate: (view: AppView) => void }) {
+export default function Home({ onNavigate, isAboutOpen, setIsAboutOpen }: { onNavigate: (view: AppView) => void; isAboutOpen: boolean; setIsAboutOpen: (open: boolean) => void }) {
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [homeGreeting] = useState(() => ({
     title: getHomeGreeting(),
     quote: pickHomeGreetingQuote(),
   }));
-  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isFabExpanded, setIsFabExpanded] = useState(false);
   const [isExtractingLink, setIsExtractingLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
   const [linkErrorMessage, setLinkErrorMessage] = useState<string | null>(null);
@@ -272,6 +274,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   const [selectedEvictDocIds, setSelectedEvictDocIds] = useState<string[]>([]);
   const [selectedRestoreDocIds, setSelectedRestoreDocIds] = useState<string[]>([]);
   const [hiddenDocumentIds, setHiddenDocumentIds] = useState<string[]>(() => readHiddenDocumentIds());
+  const [manageAnchor, setManageAnchor] = useState<DOMRect | null>(null);
   const [managedDocument, setManagedDocument] = useState<DocumentItem | null>(null);
   const [renameDraftTitle, setRenameDraftTitle] = useState('');
   const [isRenamingTitle, setIsRenamingTitle] = useState(false);
@@ -284,6 +287,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   const [showScrollTop, setShowScrollTop] = useState(false);
   const replayingQueueRef = useRef(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceOrbRef = useRef<HTMLDivElement>(null);
+  const stopRippleMeterRef = useRef<(() => void) | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceMimeTypeRef = useRef('audio/webm');
@@ -467,6 +472,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   };
 
   const stopVoiceStreamTracks = () => {
+    stopRippleMeterRef.current?.();
+    stopRippleMeterRef.current = null;
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     mediaStreamRef.current = null;
   };
@@ -592,7 +599,6 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
   };
 
   const openVoicePanel = () => {
-    setIsFabExpanded(false);
     setFabPanel('voice');
     setRecordingTime(0);
     resetRecordedVoice();
@@ -1512,6 +1518,12 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
           return;
         }
         retryCount += 1;
+        if (retryCount >= 5) {
+          setSelectedFile(current => current?.taskId === selectedFile.taskId
+            ? { ...current, status: 'status_unavailable', errorMessage: '暂时无法读取任务状态。请检查网络后重试。' }
+            : current);
+          return;
+        }
         setQueueNoticeMessage('暂时无法查询解析状态，网络恢复后会继续检查。');
         retryTimer = window.setTimeout(poll, Math.min(30_000, 1800 * 2 ** Math.min(retryCount, 4)));
       }
@@ -1660,12 +1672,14 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
           setIsVoiceRecording(false);
         };
         recorder.onstop = () => {
+          if (mediaRecorderRef.current !== recorder) return;
           stopVoiceStreamTracks();
           mediaRecorderRef.current = null;
         };
 
         mediaRecorderRef.current = recorder;
         recorder.start(800);
+        if (voiceOrbRef.current) stopRippleMeterRef.current = startVoiceRippleMeter(stream, voiceOrbRef.current);
         setVoiceErrorMessage(null);
       } catch (error) {
         if (cancelled) {
@@ -1722,11 +1736,12 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         const response = await uploadDocument(file);
         setSelectedFile({
           file,
-          name: response.source_file_name,
+          name: response.source_file_name || file.name,
           sizeLabel: formatFileSize(file.size),
           taskId: response.task_id,
           docId: response.doc_id,
-          status: response.status === 'pending' ? 'processing' : 'uploading',
+          // A successful upload has a task ID. Poll it even when parsing already started.
+          status: 'processing',
           errorMessage: null,
         });
       } catch (error) {
@@ -1779,6 +1794,17 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         return;
       }
       setCurrentReadingDocument(detailedDocument);
+      const saved = getReadingProgressByDocId(docId);
+      if (saved && saved.paragraphIndex > 0) {
+        setPendingWormholeTarget({
+          docId,
+          resumeReading: true,
+          paragraphId: saved.paragraphId,
+          paragraphIndex: saved.paragraphIndex,
+          paragraphPreview: saved.paragraphPreview,
+          triggeredAt: Date.now(),
+        });
+      }
       onNavigate('reader');
     }
   };
@@ -2015,6 +2041,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     if (continueReadingEntry.paragraphIndex > 0) {
       setPendingWormholeTarget({
         docId: detailedDocument.id,
+        resumeReading: true,
         paragraphId: continueReadingEntry.paragraphId,
         paragraphIndex: continueReadingEntry.paragraphIndex,
         paragraphPreview: continueReadingEntry.paragraphPreview,
@@ -2048,19 +2075,12 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
     <div
       onTouchStart={handleHomeTouchStart}
       onTouchEnd={handleHomeTouchEnd}
-      className={cn("min-h-screen pb-24 px-4 pt-12 relative transition-colors duration-700", isDarkMode ? "bg-[#151518]" : "bg-[#F9F8F6]")}
+      className={cn("tablet-home min-h-screen pb-24 px-4 pt-12 relative transition-colors duration-700", isDarkMode ? "bg-[#151518]" : "bg-[#F9F8F6]")}
     >
       {/* Header with Fluid Search */}
       <header className="relative flex justify-between items-center mb-8 h-10">
-        <AnimatePresence mode="wait">
-          {!isSearchExpanded ? (
-            <motion.div 
-              key="greeting"
-              initial={{ opacity: 0, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, filter: 'blur(4px)' }}
-              transition={{ duration: 0.3 }}
-              className="flex items-center gap-3"
+            <div
+              className="home-greeting flex items-center gap-3" data-hidden={isSearchExpanded} inert={isSearchExpanded}
             >
               <button 
                 onClick={() => setDrawerOpen(true)}
@@ -2070,21 +2090,14 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               </button>
               <h1 className={`text-2xl font-medium tracking-tight transition-colors duration-700 ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>
                 {homeGreeting.title}，<br/>
-                <span className="text-[18px] leading-6">{homeGreeting.quote}</span>
+                <span className="home-quote text-[18px] leading-6">{homeGreeting.quote}</span>
               </h1>
-            </motion.div>
-          ) : (
-            <motion.div 
-              key="search"
-              initial={{ opacity: 0, width: 40 }}
-              animate={{ opacity: 1, width: '100%' }}
-              exit={{ opacity: 0, width: 40 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="absolute right-0 z-20 flex items-center h-12"
-            >
+            </div>
+          {isSearchExpanded && (
+            <div className="library-search absolute right-0 z-20 flex h-12 w-full items-center">
               <div className="relative w-full h-full flex items-center">
                 <Search className="absolute left-4 w-4 h-4 text-gray-400" />
-                <input 
+                <input
                   autoFocus
                   type="text"
                   value={searchQuery}
@@ -2110,7 +2123,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className={`absolute top-14 left-0 right-0 backdrop-blur-xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.1)] border p-4 flex flex-col gap-5 transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
+                    className={`search-results absolute top-14 left-0 right-0 backdrop-blur-xl rounded-2xl shadow-[0_20px_40px_rgba(0,0,0,0.1)] border p-4 flex flex-col gap-5 transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]/90 border-gray-800' : 'bg-white/90 border-gray-100'}`}
                   >
                     <div>
                       <h3 className={`text-[10px] font-bold uppercase tracking-widest mb-2 px-2 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>匹配的文档</h3>
@@ -2118,16 +2131,15 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                         <p className="px-2 py-2 text-xs text-gray-500">没有找到已同步的匹配文档</p>
                       ) : searchMatches.map((item) => (
                         <button key={item.id} type="button" onClick={() => void openDocumentById(item.id)} className={`w-full px-2 py-2 rounded-lg text-left text-[13px] ${isDarkMode ? 'hover:bg-gray-800 text-gray-300' : 'hover:bg-gray-50 text-gray-700'}`}>
-                          {item.title}
+                          {item.title}<small className="search-match">{item.title.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()) ? '标题' : item.source_file_name?.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()) ? '文件名' : '正文'}</small>
                         </button>
                       ))}
                     </div>
                   </motion.div>
                 )}
               </AnimatePresence>
-            </motion.div>
+            </div>
           )}
-        </AnimatePresence>
 
         {!isSearchExpanded && (
           <motion.button 
@@ -2135,8 +2147,10 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             onClick={() => setIsSearchExpanded(true)}
-            className={`p-2 rounded-full transition-colors z-10 absolute right-0 top-0 ${isDarkMode ? 'hover:bg-gray-800/50' : 'hover:bg-gray-200/50'}`}
+            aria-label="搜索文档"
+            className={`library-search-trigger p-2 rounded-full transition-colors z-10 absolute right-0 top-0 ${isDarkMode ? 'hover:bg-gray-800/50' : 'hover:bg-gray-200/50'}`}
           >
+            <span className="library-search-caption">搜索文档标题和已同步内容...</span>
             <Search className={`w-5 h-5 stroke-[1.5] ${isDarkMode ? 'text-gray-300' : 'text-gray-400'}`} />
           </motion.button>
         )}
@@ -2206,7 +2220,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       </AnimatePresence>
 
       {/* Nav Chips */}
-      <div className="flex gap-3 overflow-x-auto scroll-smooth hide-scrollbar mb-8 pb-2 -mx-4 px-4">
+      <div className="library-filters flex gap-3 overflow-x-auto scroll-smooth hide-scrollbar mb-8 pb-2 -mx-4 px-4">
         {['全部', '文本类', '链接类', '文件类'].map((tag) => (
           <NavChip
             key={tag}
@@ -2219,6 +2233,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       </div>
 
       {/* Article List */}
+      <div className="library-notices">
       {latestReplaySummary ? (
         <div className="mb-4 mx-1">
           <StatusCard
@@ -2303,6 +2318,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         </div>
       ) : null}
 
+      </div>
       {isDocumentsLoading ? (
         <div
           className={cn(
@@ -2363,7 +2379,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
           />
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="library-grid space-y-3">
+          <h2 className={cn("library-title", isDarkMode ? "text-gray-100" : "text-gray-900")}>{activeCategory === '全部' ? '全部文档' : activeCategory} · {filteredDocuments.length} 篇</h2>
           {continueReadingDoc && continueReadingEntry && (
             <motion.button
               whileTap={{ scale: 0.97 }}
@@ -2404,7 +2421,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               key={article.id}
               article={article}
               isDarkMode={isDarkMode}
-              onManage={() => {
+              onManage={(anchor) => {
+                setManageAnchor(anchor);
                 const target = documents.find((item) => item.id === article.id) || null;
                 setManagedDocument(target);
               }}
@@ -2453,80 +2471,10 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         ) : null}
       </AnimatePresence>
 
-      {/* Morphing FAB */}
-      <div className="fixed bottom-8 right-6 z-50 flex flex-col items-end">
-        <AnimatePresence>
-          {isFabExpanded && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20, scale: 0.9, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: 20, scale: 0.9, filter: 'blur(4px)' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className={`mb-4 flex flex-col gap-2 backdrop-blur-3xl p-2.5 rounded-[28px] origin-bottom transition-colors duration-700 border ${
-                isDarkMode 
-                  ? 'bg-[#1C1C1E]/60 border-[#2C2C2E] shadow-[0_20px_40px_rgba(0,0,0,0.4)]' 
-                  : 'bg-white/60 border-white shadow-[0_20px_40px_rgba(0,0,0,0.06)]'
-              }`}
-            >
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('text'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <Edit3 className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>文本速记</span>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('link'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors relative ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <LinkIcon className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>粘贴网页链接</span>
-                <div className={`absolute right-3 text-[9px] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider ${isDarkMode ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-400'}`}>Clip</div>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={() => { setIsFabExpanded(false); setFabPanel('file'); }}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-white/5' : 'hover:bg-black/5'}`}
-              >
-                <FileText className={`w-4 h-4 ${isDarkMode ? 'text-gray-300' : 'text-gray-600'}`} />
-                <span className={`text-[13px] font-medium ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`}>导入本地文档</span>
-              </motion.button>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                onClick={openVoicePanel}
-                className={`flex items-center gap-3 px-4 py-3.5 rounded-2xl shadow-sm mt-1 transition-colors ${
-                  isDarkMode 
-                    ? 'bg-[#2D1B4E]/50 text-[#D6BCFA]' 
-                    : 'bg-[#F4F0FF] text-[#6B46C1]'
-                }`}
-              >
-                <Mic className="w-4 h-4" />
-                <span className="text-[13px] font-medium">闪录灵感</span>
-              </motion.button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <motion.button 
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          onClick={() => setIsFabExpanded(!isFabExpanded)}
-          className={`w-14 h-14 rounded-full flex items-center justify-center relative z-50 transition-colors duration-700 ${
-            isDarkMode 
-              ? 'bg-[#E5E5EA] text-[#1C1C1E] shadow-[0_12px_30px_rgba(255,255,255,0.08)] border border-white/20' 
-              : 'bg-[#2C2C2E] text-white shadow-[0_12px_30px_rgba(0,0,0,0.15)] border border-gray-700/50'
-          }`}
-        >
-          <motion.div
-            animate={{ rotate: isFabExpanded ? 45 : 0 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          >
-            <Plus className="w-6 h-6 stroke-[1.5]" />
-          </motion.div>
-        </motion.button>
-      </div>
+      <HomeCreateMenu isDarkMode={isDarkMode} onSelect={(panel) => {
+        if (panel === 'voice') openVoicePanel();
+        else setFabPanel(panel);
+      }} />
 
       {/* Shared Backdrop for Panels */}
       <AnimatePresence>
@@ -2535,10 +2483,11 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
             onClick={() => {
               if (activeFabPanel !== 'voice') setFabPanel(null);
             }}
-            className={`fixed inset-0 z-[60] backdrop-blur-md ${isDarkMode ? 'bg-black/40' : 'bg-black/20'}`}
+            className={`fixed inset-0 z-[60] ${isDarkMode ? 'bg-black/40' : 'bg-black/20'}`}
           />
         )}
       </AnimatePresence>
@@ -2547,11 +2496,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       <AnimatePresence>
         {activeFabPanel === 'text' && (
           <motion.div 
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className={`fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-[#F9F8F6]'}`}
+            {...sheetMotion(matchMedia('(min-width: 700px) and (min-height: 480px), (min-width: 1000px) and (orientation: landscape)').matches)}
+            className={`tablet-note fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-[#F9F8F6]'}`}
           >
             <div className="flex justify-center pt-3 pb-1">
               <div className={`w-10 h-1 rounded-full ${isDarkMode ? 'bg-gray-700' : 'bg-gray-300'}`} />
@@ -2652,11 +2598,8 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
       <AnimatePresence>
         {activeFabPanel === 'file' && (
           <motion.div 
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className={`fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col p-6 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-white'}`}
+            {...sheetMotion(matchMedia('(min-width: 700px) and (min-height: 480px), (min-width: 1000px) and (orientation: landscape)').matches)}
+            className={`tablet-import fixed bottom-0 left-0 right-0 z-[70] max-w-[480px] mx-auto h-[45vh] rounded-t-[32px] flex flex-col p-6 shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transition-colors duration-700 ${isDarkMode ? 'bg-[#1C1C1E]' : 'bg-white'}`}
           >
             <div className="flex justify-between items-center mb-6">
               <h3 className={`text-lg font-medium ${isDarkMode ? 'text-gray-100' : 'text-gray-900'}`}>导入本地文档</h3>
@@ -2702,18 +2645,21 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                   {selectedFile.status === 'processing' && '解析中'}
                   {selectedFile.status === 'ready' && '解析完成'}
                   {selectedFile.status === 'failed' && '解析失败'}
+                  {selectedFile.status === 'status_unavailable' && '任务状态未知'}
                 </div>
 
-                {selectedFile.errorMessage ? (
+                {selectedFile.status !== 'ready' && selectedFile.errorMessage ? (
                   <div className="w-full mb-5">
                     <StatusCard
                       isDarkMode={isDarkMode}
                       tone="danger"
                       icon={<AlertCircle className={cn("w-4 h-4", isDarkMode ? "text-red-300" : "text-red-600")} />}
-                      title="文件解析失败"
+                      title={selectedFile.status === 'status_unavailable' ? '任务状态查询暂停' : '文件解析失败'}
                       description={selectedFile.errorMessage}
-                      actionLabel="重新选择文件"
-                      onAction={() => setSelectedFile(null)}
+                      actionLabel={selectedFile.status === 'status_unavailable' ? '重新查询' : '重新选择文件'}
+                      onAction={() => setSelectedFile(current => current?.status === 'status_unavailable'
+                        ? { ...current, status: 'processing', errorMessage: null }
+                        : null)}
                     />
                   </div>
                 ) : selectedFile.status === 'ready' && selectedFile.errorMessage ? (
@@ -2784,7 +2730,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex flex-col items-center justify-between py-20 backdrop-blur-xl bg-black/60"
+            className="voice-screen fixed inset-0 z-[70] flex flex-col items-center justify-between py-20 backdrop-blur-xl bg-black/60"
           >
             {/* Close button */}
             <button 
@@ -2800,17 +2746,9 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
             </div>
 
             {/* Dynamic Ripple / Orb */}
-            <div className="relative flex items-center justify-center w-64 h-64">
-              <motion.div 
-                animate={{ scale: [1, 1.5, 1], opacity: [0.3, 0, 0.3] }}
-                transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                className="absolute inset-0 rounded-full bg-white/10 blur-xl"
-              />
-              <motion.div 
-                animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.2, 0.5] }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut", delay: 0.2 }}
-                className="absolute inset-4 rounded-full bg-[#D6BCFA]/20 blur-md"
-              />
+            <div ref={voiceOrbRef} className="voice-orb relative flex items-center justify-center w-64 h-64">
+              <span aria-hidden="true" className="voice-wave" />
+              <span aria-hidden="true" className="voice-wave voice-wave-inner" />
               <div className="relative w-24 h-24 rounded-full bg-white/10 backdrop-blur-xl border border-white/20 shadow-[0_0_30px_rgba(255,255,255,0.05)] flex items-center justify-center">
                 <Mic className="w-8 h-8 text-white" />
               </div>
@@ -2898,8 +2836,9 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 28, scale: 0.98 }}
               transition={{ type: 'spring', damping: 28, stiffness: 260 }}
+              style={manageAnchor ? { '--anchor-x': `${manageAnchor.right}px`, '--anchor-y': `${manageAnchor.bottom}px` } as CSSProperties : undefined}
               className={cn(
-                "fixed inset-x-4 bottom-5 z-[82] mx-auto max-h-[calc(100vh-40px)] max-w-[520px] overflow-y-auto rounded-[30px] border p-5 shadow-[0_24px_80px_rgba(0,0,0,0.28)] backdrop-blur-2xl hide-scrollbar",
+                "article-manager fixed inset-x-4 bottom-5 z-[82] mx-auto max-h-[calc(100vh-40px)] max-w-[520px] overflow-y-auto rounded-[30px] border p-5 shadow-[0_24px_80px_rgba(0,0,0,0.28)] backdrop-blur-2xl hide-scrollbar",
                 isDarkMode ? "border-white/10 bg-[#1C1C1E]/92" : "border-white/70 bg-white/94"
               )}
             >
@@ -3026,7 +2965,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 bg-black/20 z-[70] backdrop-blur-[2px]"
+              className="phone-drawer fixed inset-0 bg-black/20 z-[70] backdrop-blur-[2px]"
             />
             <motion.div 
               initial={{ x: '-100%', opacity: 0 }}
@@ -3034,7 +2973,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
               exit={{ x: '-100%', opacity: 0 }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
               className={cn(
-                "fixed top-0 bottom-0 left-0 w-[260px] z-[80] flex flex-col font-sans transition-colors duration-700 m-4 h-[calc(100vh-32px)] rounded-[32px]",
+                "phone-drawer fixed top-0 bottom-0 left-0 w-[260px] z-[80] flex flex-col font-sans transition-colors duration-700 m-4 h-[calc(100vh-32px)] rounded-[32px]",
                 isDarkMode 
                   ? "bg-[#1C1C1E]/70 backdrop-blur-3xl border border-white/10 shadow-[20px_0_40px_rgba(0,0,0,0.4)]" 
                   : "bg-white/70 backdrop-blur-3xl border border-white/50 shadow-[20px_0_40px_rgba(0,0,0,0.06)]"
@@ -3082,7 +3021,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
                   </button>
                   <button onClick={() => { setDrawerOpen(false); setIsAboutOpen(true); }} className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-colors ${isDarkMode ? 'hover:bg-gray-800/50 text-gray-300' : 'hover:bg-gray-200/50 text-gray-700'}`}>
                     <Info className="w-5 h-5 opacity-70 flex-shrink-0" />
-                    <span className="text-[15px] font-medium truncate">关于知境</span>
+                    <span className="text-[15px] font-medium truncate">关于页航</span>
                   </button>
                 </div>
               </div>
@@ -3091,81 +3030,7 @@ export default function Home({ onNavigate }: { onNavigate: (view: AppView) => vo
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {isAboutOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsAboutOpen(false)}
-              className="fixed inset-0 z-[88] bg-black/30 backdrop-blur-[3px]"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 28, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 28, scale: 0.98 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-              className={cn(
-                "fixed inset-x-4 bottom-5 z-[96] mx-auto max-w-[520px] rounded-[30px] border p-5 shadow-[0_24px_80px_rgba(0,0,0,0.28)] backdrop-blur-2xl font-sans",
-                isDarkMode ? "border-white/10 bg-[#1C1C1E]/94 text-gray-100" : "border-white/70 bg-white/95 text-gray-900"
-              )}
-              role="dialog"
-              aria-modal="true"
-              aria-label="关于知境"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <div className={cn("text-[11px] uppercase tracking-[0.28em]", isDarkMode ? "text-gray-500" : "text-gray-400")}>
-                    About ReadVerse
-                  </div>
-                  <h2 className="mt-2 text-xl font-semibold">关于知境</h2>
-                  <p className={cn("mt-2 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    知境 ReadVerse 是面向长文阅读、知识沉淀和音频伴读的个人阅读空间。
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAboutOpen(false)}
-                  className={cn("rounded-full p-2 transition-colors", isDarkMode ? "hover:bg-white/10" : "hover:bg-black/5")}
-                  aria-label="关闭关于知境"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
 
-              <div className="mt-5 grid gap-3">
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">核心能力</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    多源导入、Reader 阅读联想、AI 问答、单篇播客、思想织锦、知识图谱，以及本地缓存和向量治理。
-                  </p>
-                </div>
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">使用流程</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    导入内容 → 阅读与联想 → 提问或生成播客 → 复盘归档 → 资源治理。
-                  </p>
-                </div>
-                <div className={cn("rounded-2xl border px-4 py-3", isDarkMode ? "border-white/8 bg-white/[0.03]" : "border-black/5 bg-[#FAFAFC]")}>
-                  <h3 className="text-sm font-semibold">隐私说明</h3>
-                  <p className={cn("mt-1 text-sm leading-6", isDarkMode ? "text-gray-400" : "text-gray-600")}>
-                    本机缓存和本地向量用于离线阅读与加速；云端文章可在资源管理中按需清理。
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsAboutOpen(false)}
-                className="mt-5 w-full rounded-2xl bg-[#6B46C1] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5B3AAE]"
-              >
-                我知道了
-              </button>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
